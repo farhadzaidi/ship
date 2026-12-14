@@ -43,10 +43,11 @@ page, that's where people install, and the README points to it instead of repeat
 Most projects land on roughly this shape. Adapt it: drop what doesn't apply, and let the
 user's taste win.
 
-1. **Header**: the icon, the name, a one-line tagline, then one row of distinct links
-   (Install, which jumps to the install section, docs, report a bug). At most a couple of
-   badges, only ones a user cares about (latest release, license). Name a thing one way
-   throughout: the header link and the section it opens share a name.
+1. **Header**: the icon ([a CLI gets one too](site.md#the-icon)), the name, a one-line
+   tagline, then one row of distinct links (Install, which jumps to the install section,
+   docs, report a bug). At most a couple of badges, only ones a user cares about (latest
+   release, license). Name a thing one way throughout: the header link and the section it
+   opens share a name.
 2. **The main thing, shown**: a short, realistic demo animation (a few seconds, the core
    action, no captions drawn over it) or one screenshot, right under the header.
 3. **What it does**: a sentence or two, then five to seven one-line bullets naming what it

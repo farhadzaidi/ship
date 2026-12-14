@@ -86,6 +86,13 @@ one.
   lists every command on the home page, grouped, with its syntax and a few words; a page of
   its own only when it adds detail per command.
 
+## The icon
+
+Every program gets one, a command-line tool too: it shows in the README's header, the
+page's header, the favicon, and the repository's pages. Offer several options, each
+rendered from 16 to 512 px on light and dark, in a mock README header and a browser tab,
+and let the user pick.
+
 ## Design process
 
 1. Draft a mockup from the template with the project's name, colors, and real file names,

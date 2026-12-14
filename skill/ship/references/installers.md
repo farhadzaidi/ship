@@ -5,8 +5,9 @@ builds every installer from the project's config; the project keeps only that co
 pictures. The release matrix fields are in [pipeline.md](pipeline.md); each is also a
 composite action for a project's own workflow.
 
-Settle first: which installers ship (from Phase 1), brand colours and an icon, and whether
-the user wants background pictures at all.
+Settle first: which installers ship (from Phase 1), brand colours and an icon (chosen as
+[site.md](site.md#the-icon) describes), and whether the user wants background pictures at
+all.
 
 ## Who makes it, and where it lives: the same on every channel
 
