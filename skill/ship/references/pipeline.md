@@ -195,7 +195,7 @@ jobs:
 | `macos-sign` | `true` | Import identities on macOS jobs with `app` or `macos-signing` when secrets exist |
 | `macos-notarize` | `true` | Notarize when the App Store Connect secrets exist |
 | `macos-require` | `""` | For real releases, fail unless these exist: `application`, `installer`, `notarization` |
-| `attest` | `true` | Build provenance for every file |
+| `attest` | `true` | Build provenance for every file; ship's workflow signs it, so checking it takes `--signer-repo` (see verification.md) |
 | `draft` | `true` | Create the release as a draft |
 | `release-title` | `{app} {version}` | Title template |
 | `notes-file` | `""` | Release notes file; empty generates notes |

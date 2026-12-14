@@ -57,7 +57,9 @@ Checklist (adapt to the chosen channels):
       `sha256sum --check --ignore-missing SHA256SUMS` on Linux,
       `shasum -a 256 --check --ignore-missing SHA256SUMS` on macOS, and on Windows
       `(Get-FileHash <file> -Algorithm SHA256).Hash` against the file's line; and
-      `gh attestation verify <file> --repo owner/app` passes.
+      `gh attestation verify <file> --repo owner/app --signer-repo farhadzaidi/ship` passes
+      (ship's workflow signs the files, so without `--signer-repo` it fails; a fork of ship
+      names itself there).
 - [ ] Download page links point at the new files.
 
 ## Release-day checklist
