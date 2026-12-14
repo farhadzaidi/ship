@@ -43,8 +43,15 @@ is the single place that knows how to undo the app:
 
 - It asks once (or takes `--yes`), quits the running app gracefully, undoes what the app
   changed (login items, services, extensions), deletes its state, logs, and caches, and
-  finally removes the program the way it was installed (for example by running
-  `brew uninstall`, the platform uninstaller, or the package manager).
+  finally removes the program itself the way it was installed (for example by running
+  `brew uninstall`, the platform uninstaller, or the package manager), so the user never
+  runs a second command. It tells how from its own resolved path (Homebrew's Cellar, the
+  install script's folder); a copy anywhere else it didn't put there, it names for the
+  user to delete.
+- **Windows can't delete a running program**: rename it aside (allowed while it runs),
+  and start a hidden PowerShell that waits for the process to exit and removes the folder,
+  falling back to deletion at the next restart (`MoveFileEx` with
+  `MOVEFILE_DELAY_UNTIL_REBOOT`).
 - **Settings are kept by default.** `--delete-settings` deletes them too.
 - **Wrappers call it, never duplicate it:**
   - `uninstall.sh` / `uninstall.ps1` (attached to releases) find the installed program and
