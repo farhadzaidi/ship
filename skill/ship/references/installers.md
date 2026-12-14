@@ -76,8 +76,8 @@ version-checked (so installing an older version works):
 ```
 
 - **Light branding**: backgrounds for light and dark mode (620×418 points, shown at the
-  bottom left), a sentence or two of welcome and conclusion. No license page unless the
-  user wants one (`license`).
+  bottom left), a sentence or two of welcome and conclusion. No license page by default
+  (see "Showing the license" below).
 - **Scripts**: optional `preinstall` and `postinstall` to stop and restart a running app;
   keep them forgiving (never fail the install).
 - The receipt (`pkgutil --pkgs`) is named by `identifier`; the app's uninstall forgets it.
@@ -87,6 +87,24 @@ version-checked (so installing an older version works):
   and `@INSTALL_LOCATION@`.
 - ship signs it with the Developer ID Installer identity and notarizes and staples it; an
   unsigned package can't be notarized.
+
+## Showing the license
+
+Whether an installer shows the license depends on what kind of license it is:
+
+- **An open source license** (GPL, MIT, Apache-2.0 and the like) doesn't have to be accepted
+  to use the program, so an installer shouldn't ask anyone to agree to it. On Windows, the MSI
+  and the setup program can show it **for information**, on a page with **Next**, not "I
+  accept" and no checkbox; a GPL program often does, and it's good form. Generate the page's
+  text from the repository's `LICENSE` at build time (WiX's license dialog wants RTF), so it
+  can't drift.
+- **macOS has no informational license step**: a `.pkg`'s license step and a disk image's
+  license agreement both force Agree / Disagree, which wrongly suggests the license must be
+  accepted. Leave them out, and let the app carry `LICENSE` (and `NOTICE`) instead.
+- **A license that must be accepted** (an EULA, commercial terms) is the case for an "I
+  accept" page, on every installer that has one.
+- Either way, the license files ship beside the program in every package, and a short About
+  in the app (the license's name and a link) is where people look for it.
 
 ## Windows MSI (`msi`, WiX 5)
 
@@ -101,7 +119,8 @@ ship installs WiX and the extensions and runs `wix build`, defining `Version` an
 
 - `WixUIBannerBmp` 493×58 and `WixUIDialogBmp` 493×312 bitmaps; `ARPPRODUCTICON` so Settings →
   Apps shows the icon; `ARPNOMODIFY`, `ARPNOREPAIR`.
-- A minimal dialog set: welcome (or license), progress, finish.
+- A minimal dialog set: welcome, an informational license page if the project shows one
+  (see "Showing the license"), progress, finish.
 - Per-user install (`Scope="perUser"`, `%LOCALAPPDATA%\Programs\App`) needs no admin rights.
 - A fixed `UpgradeCode` forever, and `MajorUpgrade`, so new versions replace old ones.
 - A custom action that runs a PowerShell script takes it as a define:
