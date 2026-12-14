@@ -40,8 +40,8 @@ Compact and at a glance: within a screen or two, someone knows what the app is, 
 it, and knows where to get it. The README isn't the install manual. When there's a download
 page, that's where people install, and the README points to it instead of repeating it.
 
-Most projects land on roughly this shape. Adapt it: drop what doesn't apply, and let the
-user's taste win.
+Most projects land on roughly this shape. Adapt it to the kind of app (below): drop what
+doesn't apply, and let the user's taste win.
 
 1. **Header**: the icon ([a CLI gets one too](site.md#the-icon)), the name, a one-line
    tagline, then one row of distinct links (Install, which jumps to the install section,
@@ -55,13 +55,13 @@ user's taste win.
    list rather than a second one.
 4. **Screenshots** of the main screens, each with a short caption and a rule between them
    so they don't run together. They need no heading of their own.
-5. **Install**: where to get it, the download page ("picks the right file for your
-   computer") and the releases page, and how to update. Nothing more: the page carries the
-   commands, the requirements, and what setup does, so the README neither repeats nor
-   explains them. With no download page, as for many CLIs, the install commands go here
-   instead, each in a code block, and a collapsed `<details>` block per platform holds what
-   a user must know (a permission to grant, Gatekeeper or SmartScreen), one topic per
-   bullet.
+5. **Install**: where to get it and how to update. With a download page, lead with it
+   ("picks the right file for your computer") and the releases page, and don't repeat the
+   commands and requirements it carries. Without one, the install commands go here, each in
+   a code block. Either way, an app that needs setup on some systems (a permission to
+   grant, Gatekeeper or SmartScreen, a desktop's quirks) gets a small "notes for your
+   system" heading and a collapsed `<details>` block per platform, one topic per bullet,
+   ending with a link to that platform's docs.
 6. **A reference people come back to**, if the app has one (shortcuts, commands): compact
    tables.
 7. **Uninstall**: the program's own command (or in-app button) when it has one, since it
@@ -72,15 +72,20 @@ user's taste win.
    two each with its link (`CONTRIBUTING.md`, `PRIVACY.md`, `LICENSE`), not a footer line
    of links.
 
-**A command-line tool's README is shorter.** The same header, but no screenshot or demo.
-Instead of a commands table or the `--help` output, a **Quick start** right after
-Install: the main commands, each a short code block with a few words, then a link to the
-full commands guide on the download page ([site.md](site.md#a-command-line-tools-page)).
-
 Throughout: short bullets, one idea each; tables centered with `<div align="center">`
 around them; leave out what the app itself tells people once it's open; link to deeper
 docs rather than repeating them. No placeholders ("coming to the website"): link to what
 exists, or leave it out.
+
+**By kind of app**, short carve-outs from the shape above:
+
+- **A desktop app** keeps the demo or screenshot and the screenshots; its reference is
+  usually keyboard shortcuts.
+- **A command-line tool** has no screenshot or demo. After Install, a **Quick start**: the
+  main commands, each a short code block with a few words. It ships with a command
+  reference, which lives on the site ([site.md](site.md#by-kind-of-app)): the README links
+  to it rather than repeating it or pasting `--help`. With no site, the reference is the
+  README's compact tables (item 6), or a `docs/` page for a larger tool.
 
 **Screenshots and demos come from a script** in the repository (for example a
 `tools/screenshots` script that launches the app with fixed sample data, captures, and

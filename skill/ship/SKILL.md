@@ -105,10 +105,12 @@ project; skip the rest of an optional phase as soon as the user says no.
    NSIS with light branding, one nfpm config for the Linux packages), packaged by ship, each
    naming the same developer and homepage, with AppStream metadata for Linux.
 8. **Download site, optional** ([references/site.md](references/site.md)): GitHub Pages from
-   `site/`, started from ship's template.
+   `site/`, started from ship's template; several directions and palettes offered and
+   mocked up first, shaped by the kind of app.
 9. **Docs, optional** ([references/docs.md](references/docs.md)): a compact README for
-   users that points to the download page, CONTRIBUTING for developers, and `docs/` only if
-   the architecture needs it; planned and previewed rendered before anything is written.
+   users that points to the download page, shaped by the kind of app (a CLI's links to its
+   command reference), CONTRIBUTING for developers, and `docs/` only if the architecture
+   needs it; planned and previewed rendered before anything is written.
 10. **Verification, optional** ([references/verification.md](references/verification.md)):
     test the dry run's packages without touching the user's machine, a checklist for the
     user to test the signed downloads, and the release-day list.

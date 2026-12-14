@@ -1,8 +1,8 @@
 # Phase 8: Download site (optional)
 
 Ask first: does the user want one? A domain or the free `owner.github.io/app` address? Brand
-colors, font, and what the hero should show. For a command-line tool, see
-[below](#a-command-line-tools-page) before proposing anything.
+colors, font, and what the hero should show. The kind of app shapes the page; see
+[by kind of app](#by-kind-of-app) before proposing anything.
 
 ## Hosting: GitHub Pages
 
@@ -70,23 +70,6 @@ with it too ([docs.md](docs.md#readme-for-users)).
   or no network, keeps the releases-page link.
 - Self-hosted fonts (no third-party requests), light and dark themes from CSS variables.
 
-## A command-line tool's page
-
-It shouldn't look like a desktop app's. Offer the user a few directions suited to a
-command-line or background tool (terminal-first, docs-style, status-first) before building
-one.
-
-- **Calm, not bland.** Flat: rules and whitespace, no gradients, glows, shadows, dot
-  patterns, or giant headlines. One confident accent and a tint or two, used for meaning:
-  links, the active tab, the main download button, terminal syntax and states. Too shiny
-  and fully monochrome both miss.
-- **The graphic is the main command's real output**, in the program's exact format, with
-  realistic data (several items in different states), fitted without clipping.
-- **The commands guide** is generated from the program's own help, with a test that fails
-  when they differ, so it can't drift; the README's Quick start links to it. A small tool
-  lists every command on the home page, grouped, with its syntax and a few words; a page of
-  its own only when it adds detail per command.
-
 ## The icon
 
 Every program gets one, a command-line tool too: it shows in the README's header, the
@@ -96,18 +79,45 @@ and let the user pick.
 
 ## Design process
 
-1. Draft a mockup from the template with the project's name, colors, and real file names,
-   in a scratch folder, not `site/`. Offer palettes rather than one guessed color: a set of
-   CSS custom properties per palette, light and dark, with a live switcher on the mockup.
-2. **Look at it before showing it**: screenshot the download card in a headless browser
+Every app is different: start from this process and the user's answers, not from another
+project's page.
+
+**The visual level fits the kind of app.** The page looks like what it offers: a visual
+app can carry a richer page, a tool people use as text reads best as text. Decoration
+earns its place by showing something; within that, the user's brand and taste decide.
+
+1. **Offer several directions before building**: two or three distinct takes on layout,
+   tone, and what the hero shows, suited to the kind of app (below), each a quick sketch
+   or rough mockup. Let the user pick or mix.
+2. **Mock up the chosen one** from the template with the project's name and real file
+   names, in a scratch folder, not `site/`. **Offer several palettes** rather than one
+   guessed color: a set of CSS custom properties per palette, light and dark, with a live
+   switcher on the mockup.
+3. **Look at it before showing it**: screenshot the download card in a headless browser
    (Playwright's container works) for each tab, at desktop and phone widths, with the
    GitHub API answered by a fake release so the file names and links fill in. Read the
    screenshots, fix what's off, and only then open it for the user and collect feedback.
    An agent in a sandbox may be unable to start a browser; then whoever runs the agents
    takes the screenshots.
-3. Revise in rounds until the user approves. Small changes per round.
-4. Only then commit `site/` and the pages workflow; the user pushes.
+4. Revise in rounds until the user approves. Small changes per round.
+5. Only then commit `site/` and the pages workflow; the user pushes.
 
 Check: tabs work by keyboard, copy buttons work, links resolve against a real release, the
 page works at phone width with no sideways scroll, and a one-line install command doesn't
 wrap.
+
+## By kind of app
+
+Short carve-outs from the rules above; most apps fit one, some mix both.
+
+- **A desktop app**: the hero shows the app itself, a screenshot of the main screen or a
+  short demo (from the screenshots script, [docs.md](docs.md#readme-for-users)), and a
+  small features row may follow.
+- **A command-line tool**: a calmer, text-led page, so it doesn't read as a desktop app's.
+  Directions to offer suit a terminal tool (terminal-first, docs-style, status-first).
+  - **The graphic is the main command's real output**, in the program's exact format, with
+    realistic data (several items in different states), fitted without clipping.
+  - **A command reference** lives on the site, generated from the program's own help with
+    a test that fails when they differ, so it can't drift; the README's Quick start links
+    to it. A small tool lists every command on the home page, grouped, with its syntax and
+    a few words; a larger one gets a page or pages of its own.
