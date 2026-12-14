@@ -50,6 +50,14 @@ Checklist (adapt to the chosen channels):
       Start menu entry; Settings → Apps entry with icon; uninstall from there.
 - [ ] Linux .deb / .rpm / .tar.gz: install, desktop entry and icon, uninstall.
 - [ ] Install scripts: fresh install, run again (up to date), upgrade path.
+- [ ] Windows CLI: test as a standard user whose profile path has a space (the SSH
+      session's `%TEMP%` is then an 8.3 short path), and run the program from cmd.exe by
+      its bare name too: cmd.exe starts it by PATHEXT's spelling, `app.EXE`, so a check of
+      its own file name must ignore case.
+- [ ] Windows .zip, unsigned: extracted by Explorer from a browser download, the .exe
+      carries the Mark of the Web, and a double-click shows "Windows protected your PC"
+      (More info → Unknown publisher, Run anyway). Run from a terminal it doesn't ask, and
+      `irm … | iex` adds no Mark of the Web, so the install script never triggers it.
 - [ ] Uninstall script and in-app uninstall: settings kept; `--delete-settings` deletes them.
 - [ ] Homebrew (after publishing): `brew install --cask owner/tap/app`, `brew upgrade`,
       `brew uninstall`, `brew uninstall --zap`.
