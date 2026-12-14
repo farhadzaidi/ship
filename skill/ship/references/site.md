@@ -1,7 +1,8 @@
 # Phase 8: Download site (optional)
 
 Ask first: does the user want one? A domain or the free `owner.github.io/app` address? Brand
-colors, font, and what the hero should show.
+colors, font, and what the hero should show. For a command-line tool, see
+[below](#a-command-line-tools-page) before proposing anything.
 
 ## Hosting: GitHub Pages
 
@@ -61,22 +62,44 @@ with it too ([docs.md](docs.md#readme-for-users)).
     on Windows), not the section.
   - Commands keep one size and style throughout, and a long one scrolls sideways inside
     its block; nothing pushes past the card.
+  - **Keep it simple**: few labels and notes, quiet secondary links, no boxes inside boxes.
 - **Minimal text.** A small features row at most. **No version number** on the page.
 - **Links** start at `releases/latest` and are replaced from the GitHub API
   (`/repos/owner/app/releases/latest`), matching asset names by pattern. Any file not found,
   or no network, keeps the releases-page link.
 - Self-hosted fonts (no third-party requests), light and dark themes from CSS variables.
 
+## A command-line tool's page
+
+It shouldn't look like a desktop app's. Offer the user a few directions suited to a
+command-line or background tool (terminal-first, docs-style, status-first) before building
+one.
+
+- **Calm, not bland.** Flat: rules and whitespace, no gradients, glows, shadows, dot
+  patterns, or giant headlines. One confident accent and a tint or two, used for meaning:
+  links, the active tab, the main download button, terminal syntax and states. Too shiny
+  and fully monochrome both miss.
+- **The graphic is the main command's real output**, in the program's exact format, with
+  realistic data (several items in different states), fitted without clipping.
+- **The commands guide** is generated from the program's own help, with a test that fails
+  when they differ, so it can't drift; the README's Quick start links to it. A small tool
+  lists every command on the home page, grouped, with its syntax and a few words; a page of
+  its own only when it adds detail per command.
+
 ## Design process
 
 1. Draft a mockup from the template with the project's name, colors, and real file names,
-   in a scratch copy, not `site/`.
+   in a scratch folder, not `site/`. Offer palettes rather than one guessed color: a set of
+   CSS custom properties per palette, light and dark, with a live switcher on the mockup.
 2. **Look at it before showing it**: screenshot the download card in a headless browser
    (Playwright's container works) for each tab, at desktop and phone widths, with the
    GitHub API answered by a fake release so the file names and links fill in. Read the
    screenshots, fix what's off, and only then open it for the user and collect feedback.
+   An agent in a sandbox may be unable to start a browser; then whoever runs the agents
+   takes the screenshots.
 3. Revise in rounds until the user approves. Small changes per round.
 4. Only then commit `site/` and the pages workflow; the user pushes.
 
 Check: tabs work by keyboard, copy buttons work, links resolve against a real release, the
-page works at phone width with no sideways scroll.
+page works at phone width with no sideways scroll, and a one-line install command doesn't
+wrap.
