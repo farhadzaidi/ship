@@ -127,7 +127,7 @@ Then a dry run: the macOS job summary says whether it signed and notarized.
 | notarytool keychain profile | Per machine; reuse for every app. |
 | App IDs, provisioning profiles | Per app; only for Mac App Store, iOS, or entitlements that need them. Not needed for Developer ID distribution of most apps. |
 | Windows code signing certificate or signing service account | The publisher; reuse for every app. |
-| `TAP_TOKEN` | One tap; every app that publishes to that tap may share it. |
+| `TAP_TOKEN` | One tap; every app that publishes to that tap shares one token. Keep it in the password manager: GitHub never shows a secret again, so that copy is what each new repository's secret is set from. Note its expiry date with it; when it expires, make a new one and set it in every repository that publishes. |
 | `RELEASE_TOKEN` | Per repository: scope a fine-grained token to that repository only. |
 
 The account-wide ones are kept once (in the password manager) and set into each app's

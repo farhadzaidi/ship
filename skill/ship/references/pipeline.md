@@ -397,7 +397,9 @@ now, edit it in the tap.
 
 **The tap**: a public repository `owner/homebrew-tap` with at least one commit. Users run
 `brew install --cask owner/tap/app`. **The token**: a fine-grained token limited to the tap,
-Contents: read and write; the user sets it with `gh secret set TAP_TOKEN` at the prompt.
+Contents: read and write; the user sets it with `gh secret set TAP_TOKEN` at the prompt. One token
+serves every project that publishes to the tap; if the user keeps it in a password manager, set it from
+there (see `signing.md`, "Where the secrets come from").
 
 ## 5. Pages
 
