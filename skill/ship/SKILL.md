@@ -22,6 +22,15 @@ install and uninstall scripts, and its tests.
 
 ## How to work
 
+- **Run the linked skill.** Before starting, install it by linking ship's `skill/ship`
+  folder into the agent's skills folder (ship's README), so every session and agent loads
+  the current version rather than a copy.
+- **Agents read the skill itself.** A brief for another agent points at this file and the
+  phase's reference and adds only the project's facts; a summary drops details and goes
+  stale when the skill changes.
+- **Don't model a project on another one ship released.** Start from this skill, the
+  templates, and the user's answers; one project's choices (a GUI's README or site) don't
+  fit the next.
 - **Settle the plan with the user.** Each phase has decisions that are the user's (channels,
   names, signing). Offer the options with their trade-offs and a recommended default.
 - **Skip what doesn't apply.** A CLI may need no installer or download page. Say what you're
