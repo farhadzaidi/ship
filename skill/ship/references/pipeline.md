@@ -282,7 +282,7 @@ paths), and `powershell-encoded:<file>` becomes that script as PowerShell's
 | Field | Meaning |
 |---|---|
 | `linux` | `config` (**required**, the project's [nfpm](https://nfpm.goreleaser.com) config, where `${VERSION}`, `${ARCH}` (amd64, arm64), and `${MACHINE}` (x86_64, aarch64) are set), `formats` (`deb rpm tar.gz`), `deb-name` (`{name}_{version}_{debarch}.deb`), `rpm-name` (`{name}-{version}-1.{rpmarch}.rpm`), `tarball-name` (`{name}-{version}-linux-{machine}.tar.gz`; its stem is the top folder); names may also use `{pkgversion}`, a pre-release's version as the packages hold it (`1.2.0~rc.1`), `env` (object, more variables for the config). The tarball holds the .deb's files |
-| `archive` | `output` (ending in `.tar.gz` or `.zip`; `{version}`, `{platform}`), `files` (list; `path=>name` renames), `top-folder` (`true`) |
+| `archive` | `output` (ending in `.tar.gz` or `.zip`; `{version}`, `{platform}`), `files` (list; `path=>name` renames; the program, `README.md`, `LICENSE`, and [`THIRD-PARTY-NOTICES.md`](repo-files.md#third-party-notices)), `top-folder` (`true`) |
 
 ### Environment for build commands
 
