@@ -82,6 +82,8 @@ install.sh  install.ps1  uninstall.sh  uninstall.ps1
 SHA256SUMS
 ```
 
+ship writes `SHA256SUMS` after checking the expected files, so it's never one of them.
+
 ## The plan
 
 End with one screen: kind, platforms × architectures, channels, signing, file names, the

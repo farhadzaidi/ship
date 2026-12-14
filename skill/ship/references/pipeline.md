@@ -204,7 +204,7 @@ jobs:
 Outputs: `version`, `tag`, `published`, `draft`. Secrets (all optional): `RELEASE_TOKEN`,
 `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_INSTALLER_CERTIFICATE_P12`,
 `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
-`APP_STORE_CONNECT_KEY_P8`; see [signing.md](signing.md).
+`APP_STORE_CONNECT_KEY_P8`, `WINDOWS_SIGNING_SECRETS`; see [signing.md](signing.md).
 
 ### `build-matrix` entries
 
