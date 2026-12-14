@@ -26,11 +26,12 @@ jobs:
 
 The page finds the latest release by itself, so a release needs no site change.
 
-Once it's live, make it the app's address everywhere: the repository's website in its
+Once the user wants one, its address is the app's homepage everywhere from the start,
+not only once it's live: the repository's website in its
 [About box](repo-files.md#the-repositorys-about-box), and `{{HOMEPAGE}}` in the Homebrew
 template, the Linux packages, and the Windows installer. Files filled in before the site
-existed still name the repository: search the packaging files and templates for its URL
-and switch each homepage before the next release. The README's install section leads
+was planned still name the repository: search the packaging files and templates for its
+URL and switch each homepage before the first release. The README's install section leads
 with it too ([docs.md](docs.md#readme-for-users)).
 
 ## Template

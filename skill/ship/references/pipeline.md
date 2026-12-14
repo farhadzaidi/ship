@@ -374,9 +374,10 @@ at the same moment, it rebases onto that push and retries. Without `TAP_TOKEN`, 
 renders and checks only.
 
 Templates: `$SHIP_ROOT/templates/homebrew/cask.rb.template` and `formula.rb.template`.
-Their `homepage` is `{{HOMEPAGE}}`: the download page when there is one, else the
-repository. The workflow renders the template from the tagged commit, so a change made after
-tagging shows up from the next release; to fix the published cask now, edit it in the tap.
+Their `homepage` is `{{HOMEPAGE}}`: the download page when one is planned, even before
+it's live, else the repository. The workflow renders the template from the tagged commit,
+so a change made after tagging shows up from the next release; to fix the published cask
+now, edit it in the tap.
 
 **The tap**: a public repository `owner/homebrew-tap` with at least one commit. Users run
 `brew install --cask owner/tap/app`. **The token**: a fine-grained token limited to the tap,

@@ -14,7 +14,7 @@ all.
 Every package and installer carries a little metadata that stores, package managers, and
 system settings show. Fill all of it while writing each config, from the intake's answers,
 without asking again: one developer name (`{{DEVELOPER_NAME}}`), one homepage (`{{HOMEPAGE}}`,
-the download page once it's live, else the repository), one summary (`{{SHORT_DESCRIPTION}}`).
+the download page as soon as one is planned, else the repository), one summary (`{{SHORT_DESCRIPTION}}`).
 
 | Channel | Fields | Shown in |
 |---|---|---|

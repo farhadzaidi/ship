@@ -130,6 +130,7 @@ gh repo edit owner/app \
 ```
 
 - **Description**: the `{{SHORT_DESCRIPTION}}` line, or a slightly longer version of it.
-- **Website**: the download page once it's live (phase 8), otherwise leave it empty. Use the
-  same address as `{{HOMEPAGE}}`, so the About box, Homebrew, and the packages agree.
+- **Website**: the download page as soon as one is planned (phase 8), otherwise leave it
+  empty. Use the same address as `{{HOMEPAGE}}`, so the About box, Homebrew, and the
+  packages agree.
 - **Topics**: the platforms, the kind of app, and the language or framework, up to about ten.

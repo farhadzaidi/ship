@@ -78,7 +78,7 @@ Checklist (adapt to the chosen channels):
       unsigned.
 - [ ] The repository's About box has its description, website, and topics.
 - [ ] Every package carries `THIRD-PARTY-NOTICES.md`, and CI fails when it's out of date.
-- [ ] Every channel names the same developer and homepage ([installers.md](installers.md#who-makes-it-and-where-it-lives-the-same-on-every-channel)), the download page once there is one, not the repository; the AppStream file validates.
+- [ ] Every channel names the same developer and homepage ([installers.md](installers.md#who-makes-it-and-where-it-lives-the-same-on-every-channel)), the download page when one is planned, not the repository; the AppStream file validates.
 - [ ] The user publishes the release.
 - [ ] Homebrew workflow green; tap updated (stable versions only).
 - [ ] Download page serves the new files.
