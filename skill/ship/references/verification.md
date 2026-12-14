@@ -1,36 +1,33 @@
 # Phase 10: Verification (optional)
 
-Ask first: does the user want VM testing? Which platforms? What tools are already installed
-(Tart, UTM, QEMU, Docker, a cloud VM)? How much RAM and disk does the host have?
+Ask first: does the user want the release check on test machines, and which machines do they
+have? Everyday changes need none; the developer's own use and CI cover them.
 
-## Test dry-run artifacts in VMs
+## Release check: the dry run on a test machine
 
-Goal: download and install the dry-run artifacts on each platform without touching the
-user's machine.
+Every release, after CI is green: run a signed dry run that builds every OS, then on each OS
+install its files through **every install method the project ships**, on a test machine (a
+throwaway VM or a spare computer, never the user's own machine or accounts):
 
-- **macOS**: Tart (Apple silicon) with a stock macOS image, or UTM.
-- **Windows**: UTM or QEMU with a Windows 11 image (Arm64 on Apple silicon), or a cloud VM.
-- **Linux**: Docker containers for package install/uninstall (`ubuntu:22.04`,
-  `fedora:latest`, `debian:stable`), a full VM when a desktop session is needed.
+- each installer and package (.dmg, .pkg, MSI, setup program, .deb, .rpm), each archive, each
+  install script pointed at a local copy of the dry run's files through the script's
+  releases-URL variable, and each package manager through a local tap holding them;
+- for each: install, first run (permission prompts, first-run setup), upgrade from the
+  previous release with the program running, and uninstall through each path (the program's
+  own command, the uninstall script, the OS's uninstaller) with nothing left behind and
+  settings kept or deleted as promised.
 
-Get the artifacts: `gh run download <run-id> --repo owner/app --dir <scratch>`.
+It's a smoke test, one pass per method, not feature testing. Get the files with
+`gh run download <run-id> --repo owner/app --dir <scratch>` and check them against
+`SHA256SUMS`.
 
-What to check per platform: install with each installer kind, the app opens, the install
-script (pointed at a local mirror via the scripts' releases-URL variable), upgrade from the
-previous release, uninstall through each path (the app's own command, the uninstall
-script, the native uninstaller), settings kept vs deleted.
+Which host tests what: each host tests its own architecture. A Mac with Apple silicon covers
+macOS, Windows on Arm64, and Linux on Arm64; an x86-64 Linux PC covers Windows and Linux on x64.
+macOS needs a Mac, as signing and notarization do; those happen in the dry run, on GitHub's
+macOS runners. Say in the report which OS and architecture pairs weren't tried.
 
-### Be kind to the host
-
-- Check free memory and disk first (`vm_stat` / `memory_pressure` on macOS, `free -h` on
-  Linux; `df -h`). Size VMs to fit with room to spare.
-- On a machine with limited RAM, run **one VM at a time**, and don't run Docker alongside
-  a VM.
-- Run long jobs in the background with output to a file.
-- Shut VMs down gracefully (guest shutdown, `tart stop`), and quit Docker Desktop if you
-  started it. Delete scratch VMs and images you created when done, after asking.
-
-Dry-run macOS artifacts may be unsigned; Gatekeeper behavior is tested in the hand-off.
+Dry-run macOS files from a run without signing secrets are unsigned; Gatekeeper behavior is
+tested in the hand-off.
 
 ## Hand-off: the user tests the real downloads
 

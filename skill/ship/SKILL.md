@@ -112,8 +112,8 @@ project; skip the rest of an optional phase as soon as the user says no.
    command reference), CONTRIBUTING for developers, and `docs/` only if the architecture
    needs it; planned and previewed rendered before anything is written.
 10. **Verification, optional** ([references/verification.md](references/verification.md)):
-    test the dry run's packages without touching the user's machine, a checklist for the
-    user to test the signed downloads, and the release-day list.
+    install the dry run's files through every install method on a test machine for each
+    OS, a checklist for the user to test the signed downloads, and the release-day list.
 
 ## Guardrails
 

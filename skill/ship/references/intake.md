@@ -30,8 +30,8 @@ Goal: a short plan the user approves. Ask in small batches; offer defaults.
      outside contributions or one that grew quickly; often no for a small tool.
    - Docs ([docs.md](docs.md)): yes when the README predates this plan.
    - Download site ([site.md](site.md)): usually for a GUI app, rarely for a CLI.
-   - Verification in VMs ([verification.md](verification.md)): yes for a first release
-     with installers.
+   - Verification on test machines ([verification.md](verification.md)): yes for every
+     release with installers or install scripts.
 
 ## Channels and trade-offs
 

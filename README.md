@@ -93,7 +93,7 @@ one at a time, and checks with you before changing anything:
 - **Testing** before release day.
 
 Some steps are optional, and the agent offers them up front: a code-quality review, the
-README and docs, a download site, and testing in virtual machines.
+README and docs, a download site, and testing the dry run on test machines.
 
 The skill's [references](skill/ship/references/) are ship's docs. Each covers one step in
 depth.
