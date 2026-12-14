@@ -22,13 +22,15 @@ guidance; the user's taste and the project's existing docs win.
      printf '<!doctype html><meta charset="utf-8"><base href="file://%s/">' "$(git rev-parse --show-toplevel)"
      printf '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css/github-markdown.min.css">'
      printf '<article class="markdown-body" style="max-width:880px;margin:2rem auto">'
-     gh api -X POST /markdown -f mode=gfm -f context=OWNER/REPO -F text=@README.md
+     gh api -X POST /markdown -f mode=markdown -F text=@README.md
      printf '</article>'
    } >"$preview/README.html"
    open "$preview/README.html"        # xdg-open on Linux, start on Windows
    ```
 
-   The `<base>` makes relative image paths resolve against the checkout. The API's HTML has
+   The `<base>` makes relative image paths resolve against the checkout. Use
+   `mode=markdown`, as GitHub renders a file; `gfm` is comment mode, which turns every line
+   break into a hard break, so a hard-wrapped README looks cut short. The API's HTML has
    no heading anchors, so links to `#a-section` don't jump in the preview, though they do on
    GitHub. Revise in small rounds until the user is happy.
 
@@ -52,23 +54,32 @@ user's taste win.
    list rather than a second one.
 4. **Screenshots** of the main screens, each with a short caption and a rule between them
    so they don't run together. They need no heading of their own.
-5. **Install**, led by the download page ("picks the right file for your computer") and the
-   releases page; the commands the page already shows stay off the README. Then a line of
-   requirements, the first steps after installing, and how to update. Then a small "notes
-   for your system" heading and a collapsed `<details>` block per platform, holding what
-   the page doesn't: installing a file by hand, package-manager commands, a dependency, and
-   setup notes (a permission to grant, Gatekeeper or SmartScreen, a desktop's quirks), one
-   topic per bullet, ending with a link to that platform's docs. With no download page,
-   as for many CLIs, the install commands go here instead, each in a code block.
+5. **Install**: where to get it, the download page ("picks the right file for your
+   computer") and the releases page, and how to update. Nothing more: the page carries the
+   commands, the requirements, and what setup does, so the README neither repeats nor
+   explains them. With no download page, as for many CLIs, the install commands go here
+   instead, each in a code block, and a collapsed `<details>` block per platform holds what
+   a user must know (a permission to grant, Gatekeeper or SmartScreen), one topic per
+   bullet.
 6. **A reference people come back to**, if the app has one (shortcuts, commands): compact
-   tables, centered with `<div align="center">` around them if the user likes.
-7. **Uninstall**: the in-app way if there is one, then one command per platform, and one
-   sentence on what it keeps and how to remove that too. Leave variants with flags to the
-   command's `--help`.
-8. **Contributing** (a sentence and a link to `CONTRIBUTING.md`), privacy, and license.
+   tables.
+7. **Uninstall**: the program's own command (or in-app button) when it has one, since it
+   removes the program however it was installed; otherwise the uninstall one-liners. Then
+   one sentence on what it removes and keeps, and the flag that deletes the rest. Never a
+   list of install methods.
+8. **Contributing**, **Privacy**, and **License** as sections of their own, a sentence or
+   two each with its link (`CONTRIBUTING.md`, `PRIVACY.md`, `LICENSE`), not a footer line
+   of links.
 
-Throughout: short bullets, one idea each; leave out what the app itself tells people once
-it's open; link to deeper docs rather than repeating them.
+**A command-line tool's README is shorter.** The same header, but no screenshot or demo.
+Instead of a commands table or the `--help` output, a **Quick start** right after
+Install: the main commands, each a short code block with a few words, then a link to the
+full commands guide on the download page ([site.md](site.md#a-command-line-tools-page)).
+
+Throughout: short bullets, one idea each; tables centered with `<div align="center">`
+around them; leave out what the app itself tells people once it's open; link to deeper
+docs rather than repeating them. No placeholders ("coming to the website"): link to what
+exists, or leave it out.
 
 **Screenshots and demos come from a script** in the repository (for example a
 `tools/screenshots` script that launches the app with fixed sample data, captures, and
