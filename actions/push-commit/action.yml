@@ -1,0 +1,48 @@
+name: Commit and push
+description: >-
+  Commits what's staged in a checkout and pushes it to the checkout's branch. When the push
+  is refused because another push got there first (two projects publishing to one tap at
+  once), it fetches, rebases onto the branch, and tries again, waiting longer each time.
+inputs:
+  path:
+    description: The checkout, relative to the workspace
+    required: false
+    default: "."
+  message:
+    description: The commit message
+    required: true
+  attempts:
+    description: How many times to try the push
+    required: false
+    default: "5"
+  delay:
+    description: Seconds to wait before the second attempt, doubled before each one after
+    required: false
+    default: "5"
+  author-name:
+    description: The commit's author and committer name
+    required: false
+    default: github-actions[bot]
+  author-email:
+    description: The commit's author and committer email
+    required: false
+    default: 41898282+github-actions[bot]@users.noreply.github.com
+outputs:
+  pushed:
+    description: true when a commit was pushed; false when there was nothing to push
+    value: ${{ steps.push.outputs.pushed }}
+runs:
+  using: composite
+  steps:
+    - id: push
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        MESSAGE: ${{ inputs.message }}
+        ATTEMPTS: ${{ inputs.attempts }}
+        DELAY: ${{ inputs.delay }}
+        GIT_AUTHOR_NAME: ${{ inputs.author-name }}
+        GIT_AUTHOR_EMAIL: ${{ inputs.author-email }}
+        GIT_COMMITTER_NAME: ${{ inputs.author-name }}
+        GIT_COMMITTER_EMAIL: ${{ inputs.author-email }}
+      run: bash "$GITHUB_ACTION_PATH/push.sh"

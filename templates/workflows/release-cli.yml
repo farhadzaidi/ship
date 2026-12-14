@@ -1,0 +1,93 @@
+# Caller for a command-line tool shipped as archives, shown for a Rust tool. Copy it to
+# .github/workflows/release.yml and fill the {{...}} placeholders.
+#
+# Run it from the Actions tab: pick a bump (or type an exact version) and leave dry run
+# ticked to build everything without changing the repository. Unticked, once every build
+# passes it commits "Release X.Y.Z" with the version files, tags vX.Y.Z, and drafts the
+# release. Each build compiles; ship packs the archive (and, with a linux field and an nfpm
+# config, .deb and .rpm packages). A bare macOS binary can't be stapled, so Gatekeeper checks
+# it online on first run; installing through Homebrew avoids the quarantine.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+      version:
+        description: Exact version, such as 1.0.0 (overrides the bump)
+        type: string
+        default: ""
+      dry-run:
+        description: Dry run (build and package, release nothing)
+        type: boolean
+        default: true
+      replace:
+        description: Re-release a version that's already tagged (only while nobody uses it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: "{{SHIP_REPO}}/.github/workflows/release.yml@{{SHIP_SHA}}" # {{SHIP_VERSION}}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    # Only the secrets ship's release workflow declares, never secrets: inherit.
+    # RELEASE_TOKEN is optional (see the pipeline reference).
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    with:
+      app-name: "{{APP_NAME}}"
+      bump: ${{ inputs.bump }}
+      version: ${{ inputs.version }}
+      dry-run: ${{ inputs.dry-run }}
+      replace: ${{ inputs.replace }}
+      version-files: |
+        Cargo.toml
+        Cargo.lock
+      build-matrix: |
+        [
+          {"name": "macos-arm64", "runner": "macos-15", "rust-targets": "aarch64-apple-darwin",
+           "build": "cargo build --release --locked --target aarch64-apple-darwin",
+           "archive": {"output": "{{APP_COMMAND}}-{version}-{platform}.tar.gz",
+                       "files": ["target/aarch64-apple-darwin/release/{{APP_COMMAND}}", "README.md", "LICENSE"]}},
+          {"name": "macos-x86_64", "runner": "macos-15", "rust-targets": "x86_64-apple-darwin",
+           "build": "cargo build --release --locked --target x86_64-apple-darwin",
+           "archive": {"output": "{{APP_COMMAND}}-{version}-{platform}.tar.gz",
+                       "files": ["target/x86_64-apple-darwin/release/{{APP_COMMAND}}", "README.md", "LICENSE"]}},
+          {"name": "linux-x86_64", "runner": "ubuntu-22.04", "rust": "stable",
+           "build": "cargo build --release --locked",
+           "archive": {"output": "{{APP_COMMAND}}-{version}-{platform}.tar.gz",
+                       "files": ["target/release/{{APP_COMMAND}}", "README.md", "LICENSE"]}},
+          {"name": "linux-aarch64", "runner": "ubuntu-22.04-arm", "rust": "stable",
+           "build": "cargo build --release --locked",
+           "archive": {"output": "{{APP_COMMAND}}-{version}-{platform}.tar.gz",
+                       "files": ["target/release/{{APP_COMMAND}}", "README.md", "LICENSE"]}},
+          {"name": "windows-x64", "runner": "windows-latest", "rust": "stable",
+           "build": "cargo build --release --locked",
+           "archive": {"output": "{{APP_COMMAND}}-{version}-{platform}.zip",
+                       "files": ["target/release/{{APP_COMMAND}}.exe", "README.md", "LICENSE"]}}
+        ]
+      extra-files: |
+        tools/install/install.sh
+        tools/install/install.ps1
+      expected-files: |
+        {{APP_COMMAND}}-{version}-macos-arm64.tar.gz
+        {{APP_COMMAND}}-{version}-macos-x86_64.tar.gz
+        {{APP_COMMAND}}-{version}-linux-x86_64.tar.gz
+        {{APP_COMMAND}}-{version}-linux-aarch64.tar.gz
+        {{APP_COMMAND}}-{version}-windows-x64.zip
+        install.sh
+        install.ps1

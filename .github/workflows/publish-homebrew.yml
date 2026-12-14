@@ -1,0 +1,284 @@
+# Reusable: renders a Homebrew cask or formula for a published release from a template in
+# the project, checks it with brew style and brew audit, and pushes it to the project's tap.
+# Stable releases only: a prerelease is skipped with a notice. Without the TAP_TOKEN secret,
+# or as a dry run, it renders and checks but pushes nothing, and says so.
+#
+# The caller grants: contents: read, id-token: write.
+name: Publish to Homebrew
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag, such as v1.2.3
+        required: true
+        type: string
+      tap:
+        description: The tap repository, owner/homebrew-<name>
+        required: true
+        type: string
+      kind:
+        description: cask (GUI apps) or formula (command-line tools)
+        required: false
+        type: string
+        default: cask
+      name:
+        description: The cask or formula name, such as my-app
+        required: true
+        type: string
+      template:
+        description: The template's path in the project's repository
+        required: true
+        type: string
+      checksums:
+        description: Lines of NAME=file, where file may hold {version}; @NAME@ becomes the file's SHA-256 from SHA256SUMS
+        required: false
+        type: string
+        default: ""
+      values:
+        description: Lines of NAME=value for other @NAME@ placeholders
+        required: false
+        type: string
+        default: ""
+      tag-prefix:
+        description: What comes before the version in a release tag
+        required: false
+        type: string
+        default: v
+      dry-run:
+        description: Render and check, but push nothing
+        required: false
+        type: boolean
+        default: false
+      audit:
+        description: Run brew audit --online, which downloads the release file; its findings are warnings
+        required: false
+        type: boolean
+        default: true
+      help:
+        description: >-
+          A sentence added to the notices about a missing token or release, such as where the
+          project's release docs describe the setup
+        required: false
+        type: string
+        default: ""
+      ship-repository:
+        description: The ship repository to take actions from; empty finds it from the job's OIDC token
+        required: false
+        type: string
+        default: ""
+      ship-ref:
+        description: The ship commit or tag to take actions from; empty finds it from the job's OIDC token
+        required: false
+        type: string
+        default: ""
+    secrets:
+      TAP_TOKEN:
+        description: A fine-grained token with Contents read and write on the tap repository only
+        required: false
+    outputs:
+      published:
+        description: true when the tap was updated
+        value: ${{ jobs.homebrew.outputs.published }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ship-homebrew-${{ inputs.tap }}-${{ inputs.name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Render the ${{ inputs.kind }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+      version: ${{ steps.release.outputs.version }}
+      ship-repository: ${{ steps.ship.outputs.repository }}
+      ship-ref: ${{ steps.ship.outputs.ref }}
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PREFIX: ${{ inputs.tag-prefix }}
+          KIND: ${{ inputs.kind }}
+          HELP: ${{ inputs.help }}
+        run: |
+          [[ "$KIND" == cask || "$KIND" == formula ]] || { echo "::error::kind is $KIND; use cask or formula."; exit 1; }
+          version="${TAG#"$PREFIX"}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-.+)?$ ]]; then
+            echo "::error::$TAG isn't a release tag like ${PREFIX}1.2.3."
+            exit 1
+          fi
+          if ! state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+              --jq '"\(.isDraft) \(.isPrerelease)"')"; then
+            echo "::error::There's no release $TAG. Publish it first.${HELP:+ $HELP}"
+            exit 1
+          fi
+          read -r draft prerelease <<<"$state"
+          publish=true
+          if [[ "$draft" == true ]]; then
+            echo "::error::$TAG is still a draft. Publish it first.${HELP:+ $HELP}"
+            exit 1
+          elif [[ "$prerelease" == true || "$version" == *-* ]]; then
+            echo "::notice title=Prerelease::$TAG is a prerelease, so it isn't published to Homebrew."
+            publish=false
+          fi
+          echo "publish=$publish" >>"$GITHUB_OUTPUT"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Find ship
+        id: ship
+        if: steps.release.outputs.publish == 'true'
+        env:
+          SHIP_REPOSITORY: ${{ inputs.ship-repository }}
+          SHIP_REF: ${{ inputs.ship-ref }}
+        run: |
+          if [[ -n "$SHIP_REPOSITORY" && -n "$SHIP_REF" ]]; then
+            repository="$SHIP_REPOSITORY" ref="$SHIP_REF"
+          elif [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            token="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ship" | jq -r .value)"
+            payload="$(cut -d. -f2 <<<"$token" | tr '_-' '/+')"
+            while (( ${#payload} % 4 )); do payload+="="; done
+            claims="$(base64 --decode <<<"$payload")"
+            workflow_ref="$(jq -r .job_workflow_ref <<<"$claims")"
+            repository="${workflow_ref%%/.github/workflows/*}"
+            ref="$(jq -r .job_workflow_sha <<<"$claims")"
+          else
+            echo "::error::Grant this workflow id-token: write, or set ship-repository and ship-ref. Pull requests from forks get no OIDC token, so a workflow they run must set both."
+            exit 1
+          fi
+          echo "repository=$repository" >>"$GITHUB_OUTPUT"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.release.outputs.publish == 'true'
+        with:
+          ref: ${{ inputs.tag }}
+          path: source
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.release.outputs.publish == 'true'
+        with:
+          repository: ${{ steps.ship.outputs.repository }}
+          ref: ${{ steps.ship.outputs.ref }}
+          path: .ship
+      - name: Download SHA256SUMS
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir release
+      - uses: ./.ship/actions/render-template
+        if: steps.release.outputs.publish == 'true'
+        with:
+          template: source/${{ inputs.template }}
+          output: rendered/${{ inputs.name }}.rb
+          version: ${{ steps.release.outputs.version }}
+          sums: release/SHA256SUMS
+          checksums: ${{ inputs.checksums }}
+          values: ${{ inputs.values }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.release.outputs.publish == 'true'
+        with:
+          name: homebrew-${{ inputs.name }}
+          path: rendered/
+          if-no-files-found: error
+
+  homebrew:
+    name: Check and publish
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    # brew style and audit are surest on macOS.
+    runs-on: macos-latest
+    outputs:
+      published: ${{ steps.push.outputs.pushed }}
+    env:
+      HAS_TOKEN: ${{ secrets.TAP_TOKEN != '' }}
+      DRY_RUN: ${{ inputs.dry-run }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      KIND: ${{ inputs.kind }}
+      NAME: ${{ inputs.name }}
+      TAP: ${{ inputs.tap }}
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: homebrew-${{ inputs.name }}
+          path: rendered
+      - name: Show it
+        run: cat "rendered/$NAME.rb"
+      - name: Check it
+        env:
+          AUDIT: ${{ inputs.audit }}
+        run: |
+          # brew checks casks and formulae by name, from a tap.
+          brew tap-new --no-git ship-check/local >/dev/null
+          tap="$(brew --repository ship-check/local)"
+          folder=Formula
+          [[ "$KIND" == cask ]] && folder=Casks
+          mkdir -p "$tap/$folder"
+          cp "rendered/$NAME.rb" "$tap/$folder/$NAME.rb"
+          brew style "--$KIND" "ship-check/local/$NAME"
+          if [[ "$AUDIT" == true ]]; then
+            # Homebrew's rules change between its releases, so findings are reported, not fatal.
+            brew audit "--$KIND" --online "ship-check/local/$NAME" \
+              || echo "::warning title=brew audit::brew audit found problems. See the log above."
+          fi
+      - name: No token
+        if: env.HAS_TOKEN != 'true'
+        env:
+          HELP: ${{ inputs.help }}
+        run: echo "::notice title=Homebrew skipped::Set the TAP_TOKEN secret to publish $NAME to the tap.${HELP:+ $HELP}"
+      - name: Dry run
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN == 'true'
+        run: echo "::notice title=Dry run::Rendered and checked $NAME $VERSION; pushed nothing."
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN != 'true'
+        with:
+          repository: ${{ needs.prepare.outputs.ship-repository }}
+          ref: ${{ needs.prepare.outputs.ship-ref }}
+          path: .ship
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN != 'true'
+        with:
+          repository: ${{ inputs.tap }}
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+      - name: Stage the ${{ inputs.kind }}
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN != 'true'
+        working-directory: tap
+        run: |
+          folder=Formula
+          [[ "$KIND" == cask ]] && folder=Casks
+          mkdir -p "$folder"
+          cp "../rendered/$NAME.rb" "$folder/$NAME.rb"
+          git add "$folder/$NAME.rb"
+      # Other projects may publish to the same tap at the same moment; a refused push is
+      # rebased onto theirs and retried.
+      - name: Push to the tap
+        id: push
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN != 'true'
+        uses: ./.ship/actions/push-commit
+        with:
+          path: tap
+          message: ${{ inputs.name }} ${{ needs.prepare.outputs.version }}
+      - name: Result
+        if: env.HAS_TOKEN == 'true' && env.DRY_RUN != 'true'
+        env:
+          PUSHED: ${{ steps.push.outputs.pushed }}
+        run: |
+          if [[ "$PUSHED" == true ]]; then
+            echo "Published $NAME $VERSION to $TAP." >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice title=Homebrew::The tap already has $NAME $VERSION."
+          fi

@@ -1,0 +1,40 @@
+name: Render a template
+description: >-
+  Fills a template, such as a Homebrew cask or formula, for one release: @VERSION@ with the
+  version, each @NAME@ in checksums with the SHA-256 SHA256SUMS lists for its file, and each
+  @NAME@ in values with its value. Fails if any @UPPER_CASE@ placeholder is left.
+inputs:
+  template:
+    description: The template file
+    required: true
+  output:
+    description: Where to write the rendered file
+    required: true
+  version:
+    description: The version, without a tag prefix
+    required: true
+  sums:
+    description: Path of the release's SHA256SUMS; needed when checksums is set
+    required: false
+    default: ""
+  checksums:
+    description: >-
+      Lines of NAME=file, where file may hold {version}; @NAME@ becomes that file's SHA-256
+    required: false
+    default: ""
+  values:
+    description: "Lines of NAME=value, where @NAME@ becomes the value"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TEMPLATE: ${{ inputs.template }}
+        OUTPUT: ${{ inputs.output }}
+        VERSION: ${{ inputs.version }}
+        SUMS: ${{ inputs.sums }}
+        CHECKSUMS: ${{ inputs.checksums }}
+        VALUES: ${{ inputs.values }}
+      run: bash "$GITHUB_ACTION_PATH/render.sh"

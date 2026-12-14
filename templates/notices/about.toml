@@ -1,0 +1,19 @@
+# cargo-about's config for a Rust app's THIRD-PARTY-NOTICES.md. Generate with:
+#   cargo fetch && cargo about generate --frozen -c about.toml about.hbs -o <file>
+# Install with: cargo install --locked cargo-about --features cli (0.9 builds no binary without it).
+
+# Every target the app ships for, so each platform's crates are listed.
+targets = [
+    {{TARGETS}}
+]
+# Only what the programs contain: no tools, tests, or build scripts.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# The project's own crates (publish = false) are its own license, not third-party.
+private = { ignore = true }
+# The licenses the dependencies use, added one by one as cargo-about names them; each must be
+# fine to ship in a program. MPL-2.0 covers only its own files: say where their source is.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+]

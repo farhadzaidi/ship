@@ -1,0 +1,45 @@
+# Homebrew formula for a command-line tool that ships prebuilt archives, rendered for each
+# release by ship's publish-homebrew workflow with kind: formula. {{...}} placeholders are
+# filled once when adopting; @...@ per release, through the workflow's checksums input:
+#   checksums: |
+#     SHA256_MACOS_ARM64={{APP_COMMAND}}-{version}-macos-arm64.tar.gz
+#     SHA256_MACOS_X86_64={{APP_COMMAND}}-{version}-macos-x86_64.tar.gz
+#     SHA256_LINUX_ARM64={{APP_COMMAND}}-{version}-linux-aarch64.tar.gz
+#     SHA256_LINUX_X86_64={{APP_COMMAND}}-{version}-linux-x86_64.tar.gz
+# Drop the platforms you don't ship. Each archive holds the binary at its top level.
+class {{FORMULA_CLASS}} < Formula
+  desc "{{SHORT_DESCRIPTION}}"
+  homepage "{{HOMEPAGE}}"
+  version "@VERSION@"
+  license "{{SPDX_LICENSE}}"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/{{OWNER}}/{{REPO}}/releases/download/v#{version}/{{APP_COMMAND}}-#{version}-macos-arm64.tar.gz"
+      sha256 "@SHA256_MACOS_ARM64@"
+    end
+    on_intel do
+      url "https://github.com/{{OWNER}}/{{REPO}}/releases/download/v#{version}/{{APP_COMMAND}}-#{version}-macos-x86_64.tar.gz"
+      sha256 "@SHA256_MACOS_X86_64@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/{{OWNER}}/{{REPO}}/releases/download/v#{version}/{{APP_COMMAND}}-#{version}-linux-aarch64.tar.gz"
+      sha256 "@SHA256_LINUX_ARM64@"
+    end
+    on_intel do
+      url "https://github.com/{{OWNER}}/{{REPO}}/releases/download/v#{version}/{{APP_COMMAND}}-#{version}-linux-x86_64.tar.gz"
+      sha256 "@SHA256_LINUX_X86_64@"
+    end
+  end
+
+  def install
+    bin.install "{{APP_COMMAND}}"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/{{APP_COMMAND}} --version")
+  end
+end

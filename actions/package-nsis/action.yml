@@ -1,0 +1,79 @@
+name: Package a Windows setup program (NSIS)
+description: >-
+  Builds a setup .exe from the project's NSIS script with makensis, defining VERSION,
+  VERSION_NUMBERS (without a pre-release suffix), ARCH, and OUTFILE plus the project's defines. Installs NSIS (the version in nsis-version, through
+  Chocolatey) when makensis is missing. Unsigned; sign it afterwards with sign-windows.
+inputs:
+  script:
+    description: The project's .nsi script; its OutFile should be "${OUTFILE}"
+    required: true
+  output:
+    description: The setup program's file name; {name} (the script's base name), {version}, and {arch} are replaced
+    required: false
+    default: "{name}-{version}-windows-{arch}-setup.exe"
+  output-dir:
+    description: Folder to write it in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+  arch:
+    description: x64, arm64, or x86; empty uses the runner's
+    required: false
+    default: ""
+  defines:
+    description: >-
+      More /D defines, as NAME=value lines or a JSON object. ${NAME} expands environment
+      variables; a value of powershell-encoded:<file> becomes that script encoded for
+      PowerShell's -EncodedCommand.
+    required: false
+    default: ""
+outputs:
+  path:
+    description: The setup program's path
+    value: ${{ steps.nsis.outputs.path }}
+  name:
+    description: The setup program's file name
+    value: ${{ steps.nsis.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: pwsh
+      run: |
+        $folders = @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")
+        function Find-Makensis {
+          $command = Get-Command makensis -ErrorAction SilentlyContinue
+          if ($command) { return $command.Source }
+          foreach ($folder in $folders) {
+            $path = Join-Path $folder 'makensis.exe'
+            if (Test-Path $path) { return $path }
+          }
+        }
+        $found = Find-Makensis
+        if (-not $found) {
+          if (-not $IsWindows) { Write-Output "::error::Install NSIS (makensis) first; on Linux, apt-get install nsis."; exit 1 }
+          # A pinned version: Chocolatey's package checks the installer's checksum.
+          $version = (Get-Content -Raw (Join-Path $env:GITHUB_ACTION_PATH 'nsis-version')).Trim()
+          choco install nsis --version $version --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $found = Find-Makensis
+          if (-not $found) { Write-Output "::error::makensis wasn't found after installing NSIS."; exit 1 }
+        }
+        "makensis=$found" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+    - id: nsis
+      shell: pwsh
+      env:
+        MAKENSIS: ${{ steps.find.outputs.makensis }}
+        SCRIPT: ${{ inputs.script }}
+        OUTPUT: ${{ inputs.output }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+        ARCH: ${{ inputs.arch }}
+        DEFINES: ${{ inputs.defines }}
+      run: |
+        if (-not $env:VERSION) { $env:VERSION = $env:SHIP_VERSION }
+        if (-not $env:OUTPUT_DIR) { $env:OUTPUT_DIR = if ($env:SHIP_OUTPUT_DIR) { $env:SHIP_OUTPUT_DIR } else { 'dist/release' } }
+        & (Join-Path $env:GITHUB_ACTION_PATH 'nsis.ps1')

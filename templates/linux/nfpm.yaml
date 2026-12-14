@@ -1,0 +1,79 @@
+# The Linux packages' config, for ship's package-linux action (the release matrix's linux
+# field): one file for the .deb and the .rpm, and the .tar.gz, which holds the .deb's files.
+# nfpm (https://nfpm.goreleaser.com) expands ${NAME} from the environment; ship sets VERSION,
+# ARCH (amd64, arm64), and MACHINE (x86_64, aarch64). Paths are relative to the repository.
+#
+# Fill the {{...}} placeholders. Pick a package name that isn't taken in Debian, Fedora, and
+# Arch; the command can still be {{APP_COMMAND}}.
+name: {{PACKAGE_NAME}}
+version: ${VERSION}
+arch: ${ARCH}
+maintainer: {{MAINTAINER_NAME}} <{{MAINTAINER_EMAIL}}>
+# Who makes it, as the .rpm's Vendor; the same name as the AppStream developer.
+vendor: {{DEVELOPER_NAME}}
+description: |
+  {{SHORT_DESCRIPTION}}
+  {{LONG_DESCRIPTION}}
+homepage: {{HOMEPAGE}}
+license: {{SPDX_LICENSE}}
+section: {{SECTION}}
+
+# Runtime dependencies, with each family's own names.
+depends:
+  - {{DEB_DEPENDS}}
+overrides:
+  rpm:
+    depends:
+      - {{RPM_REQUIRES}}
+
+# xz rather than zstd, which older Debian releases can't unpack.
+deb:
+  compression: xz
+
+# The tree, as it lands under /usr. The build command leaves the program where src says.
+contents:
+  - src: target/release/{{APP_COMMAND}}
+    dst: /usr/bin/{{APP_COMMAND}}
+    file_info:
+      mode: 0755
+  # GUI apps: a desktop entry and icons, named by the app ID.
+  - src: packaging/linux/{{APP_ID}}.desktop
+    dst: /usr/share/applications/{{APP_ID}}.desktop
+    file_info:
+      mode: 0644
+  # What software centers show for the app once it's installed (app.metainfo.xml).
+  - src: packaging/linux/{{APP_ID}}.metainfo.xml
+    dst: /usr/share/metainfo/{{APP_ID}}.metainfo.xml
+    file_info:
+      mode: 0644
+  - src: assets/icon/app.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/{{APP_ID}}.svg
+    file_info:
+      mode: 0644
+  - src: assets/icon/app.png
+    dst: /usr/share/icons/hicolor/256x256/apps/{{APP_ID}}.png
+    file_info:
+      mode: 0644
+  # The license and third-party notices: plain for the .deb, marked as licenses in the .rpm.
+  - src: LICENSE
+    dst: /usr/share/licenses/{{PACKAGE_NAME}}/LICENSE
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/{{PACKAGE_NAME}}/LICENSE
+    packager: rpm
+    type: license
+    file_info:
+      mode: 0644
+  - src: THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/{{PACKAGE_NAME}}/THIRD-PARTY-NOTICES.md
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/{{PACKAGE_NAME}}/THIRD-PARTY-NOTICES.md
+    packager: rpm
+    type: license
+    file_info:
+      mode: 0644

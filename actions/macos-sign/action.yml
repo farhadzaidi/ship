@@ -1,0 +1,64 @@
+name: Sign a macOS app
+description: >-
+  Signs an app bundle inside out (nested code, deepest first, then the app) with the
+  hardened runtime and a secure timestamp, as notarization needs, or ad hoc without an
+  identity. Optionally checks every Mach-O file holds the given architectures, such as
+  arm64 x86_64 for a universal app. Run it after the build makes the .app and before it's
+  notarized and packaged.
+inputs:
+  app:
+    description: The .app bundle
+    required: true
+  identity:
+    description: Developer ID Application identity, by SHA-1 or name (macos-signing's sign-identity); empty signs ad hoc
+    required: false
+    default: ""
+  keychain:
+    description: Keychain holding the identity (macos-signing's keychain); empty searches the usual list
+    required: false
+    default: ""
+  entitlements:
+    description: Entitlements file for the app itself
+    required: false
+    default: ""
+  nested-entitlements:
+    description: Entitlements file for nested apps and executables
+    required: false
+    default: ""
+  hardened-runtime:
+    description: Sign with the hardened runtime, which notarization needs
+    required: false
+    default: "true"
+  timestamp:
+    description: auto (a secure timestamp with a real identity), true, or false
+    required: false
+    default: auto
+  architectures:
+    description: Architectures every Mach-O file must hold, such as arm64 x86_64; empty checks nothing
+    required: false
+    default: ""
+outputs:
+  app:
+    description: The app's absolute path
+    value: ${{ steps.sign.outputs.app }}
+  arch:
+    description: universal, arm64, or x86_64, from the main executable
+    value: ${{ steps.sign.outputs.arch }}
+  signing:
+    description: developer-id or ad-hoc
+    value: ${{ steps.sign.outputs.signing }}
+runs:
+  using: composite
+  steps:
+    - id: sign
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        IDENTITY: ${{ inputs.identity }}
+        KEYCHAIN: ${{ inputs.keychain }}
+        ENTITLEMENTS: ${{ inputs.entitlements }}
+        NESTED_ENTITLEMENTS: ${{ inputs.nested-entitlements }}
+        HARDENED_RUNTIME: ${{ inputs.hardened-runtime }}
+        TIMESTAMP: ${{ inputs.timestamp }}
+        ARCHITECTURES: ${{ inputs.architectures }}
+      run: bash "$GITHUB_ACTION_PATH/sign.sh"

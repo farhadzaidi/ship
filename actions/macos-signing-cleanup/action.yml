@@ -1,0 +1,18 @@
+name: Remove macOS signing identities
+description: >-
+  Undoes macos-signing: restores the keychain search list, deletes the temporary keychain,
+  and deletes the decoded API key. Safe to run when nothing was imported; use if: always().
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        work="${RUNNER_TEMP:?}/ship-signing"
+        [[ -d "$work" ]] || exit 0
+        if [[ -f "$work/original-keychains" ]]; then
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s $(cat "$work/original-keychains") || true
+        fi
+        [[ -f "$work/signing.keychain-db" ]] && security delete-keychain "$work/signing.keychain-db" || true
+        rm -rf "$work"
+        echo "Removed the run's signing keychain and API key."

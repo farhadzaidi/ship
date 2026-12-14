@@ -1,0 +1,4 @@
+#!/bin/bash
+# The fixture's preinstall: leaves a mark for ship's checks. $2 is the install folder.
+echo "preinstall $2" >>/tmp/ship-fixture-install.log
+exit 0

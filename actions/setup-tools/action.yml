@@ -1,0 +1,302 @@
+name: Set up build tools
+description: >-
+  Installs what a build needs, each only when asked for: system packages (apt, Homebrew,
+  Chocolatey), a Rust toolchain with targets and components, cached with Swatinem/rust-cache,
+  cargo tools from prebuilt binaries where they exist, Node.js with pnpm and cached
+  dependencies, Python packages, .NET, and the WiX and NSIS installer tools on Windows. Lists
+  may be separated by spaces, commas, or newlines; false turns a tool off.
+inputs:
+  rust:
+    description: >-
+      Rust toolchain, such as stable, 1.86, or nightly-2025-06-01; true for stable; file for the
+      one rust-toolchain.toml names. Implied (stable) by rust-targets, rust-components, or cargo-tools.
+    required: false
+    default: ""
+  rust-targets:
+    description: Extra Rust targets, such as wasm32-unknown-unknown aarch64-apple-darwin
+    required: false
+    default: ""
+  rust-components:
+    description: Extra Rust components, such as clippy rustfmt
+    required: false
+    default: ""
+  rust-cache:
+    description: Cache Cargo's registry, installed tools, and build output with Swatinem/rust-cache
+    required: false
+    default: "true"
+  rust-cache-key:
+    description: The cache's shared key; jobs with the same key share a cache
+    required: false
+    default: ""
+  rust-cache-workspaces:
+    description: rust-cache's workspaces, one per line, as "path -> target folder"
+    required: false
+    default: ""
+  rust-cache-directories:
+    description: More folders for rust-cache to cache, one per line
+    required: false
+    default: ""
+  rust-cache-save:
+    description: >-
+      Whether to save the cache: true, false, or empty to save everywhere but tag builds (a tag's
+      cache is visible only to that tag, while it can restore the default branch's)
+    required: false
+    default: ""
+  cargo-tools:
+    description: >-
+      Cargo-installed tools, such as wasm-bindgen-cli@0.2.100 tauri-cli@2. Installed from
+      prebuilt binaries with taiki-e/install-action and cargo-binstall where they exist, with
+      cargo install --locked otherwise. Installed tools are cached with the Rust cache.
+    required: false
+    default: ""
+  node:
+    description: Node.js version, such as 22; true for the latest LTS. Implied (LTS) by pnpm.
+    required: false
+    default: ""
+  pnpm:
+    description: >-
+      pnpm version, such as 10; true to read packageManager from node-dir's package.json; or
+      the path of the package.json to read it from
+    required: false
+    default: ""
+  node-dir:
+    description: Folder holding package.json and its lock file, relative to the repository root
+    required: false
+    default: "."
+  node-install:
+    description: >-
+      Command that installs the dependencies, run in node-dir. Empty runs pnpm install
+      --frozen-lockfile or npm ci when node-dir has their lock file; false installs nothing.
+    required: false
+    default: ""
+  python:
+    description: Python version for setup-python, such as 3.13; implied (3.x) by pip-packages
+    required: false
+    default: ""
+  pip-packages:
+    description: Python packages to install with pip, such as dmgbuild==1.6.5
+    required: false
+    default: ""
+  dotnet:
+    description: .NET SDK version for setup-dotnet, such as 8.0.x
+    required: false
+    default: ""
+  wix:
+    description: WiX Toolset version, installed as a .NET global tool and put on PATH, such as 5.0.2
+    required: false
+    default: ""
+  wix-extensions:
+    description: WiX extensions to add globally, such as WixToolset.Util.wixext; WiX's own version unless given as name/version
+    required: false
+    default: ""
+  nsis:
+    description: NSIS on Windows, with makensis put on PATH; true installs it only when missing (ship's pinned version), a version installs that one
+    required: false
+    default: ""
+  apt-packages:
+    description: Packages to install with apt-get on Linux
+    required: false
+    default: ""
+  brew-packages:
+    description: Packages to install with Homebrew on macOS or Linux
+    required: false
+    default: ""
+  choco-packages:
+    description: Packages to install with Chocolatey on Windows
+    required: false
+    default: ""
+outputs:
+  rust:
+    description: The Rust toolchain installed, or empty
+    value: ${{ steps.plan.outputs.rust }}
+  node:
+    description: The Node.js version asked for, or empty
+    value: ${{ steps.plan.outputs.node }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        RUST: ${{ inputs.rust }}
+        RUST_TARGETS: ${{ inputs.rust-targets }}
+        RUST_COMPONENTS: ${{ inputs.rust-components }}
+        CARGO_TOOLS: ${{ inputs.cargo-tools }}
+        NODE: ${{ inputs.node }}
+        PNPM: ${{ inputs.pnpm }}
+        NODE_DIR: ${{ inputs.node-dir }}
+        NODE_INSTALL: ${{ inputs.node-install }}
+        PYTHON: ${{ inputs.python }}
+        PIP_PACKAGES: ${{ inputs.pip-packages }}
+        DOTNET: ${{ inputs.dotnet }}
+        WIX: ${{ inputs.wix }}
+        WIX_EXTENSIONS: ${{ inputs.wix-extensions }}
+        NSIS: ${{ inputs.nsis }}
+        APT_PACKAGES: ${{ inputs.apt-packages }}
+        BREW_PACKAGES: ${{ inputs.brew-packages }}
+        CHOCO_PACKAGES: ${{ inputs.choco-packages }}
+      run: bash "$GITHUB_ACTION_PATH/plan.sh"
+
+    # System packages first: toolchains and build scripts may need them.
+    - name: apt packages
+      if: steps.plan.outputs.apt-packages != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ steps.plan.outputs.apt-packages }}
+      run: |
+        [[ "$RUNNER_OS" == Linux ]] || { echo "::error::apt-packages are for Linux runners."; exit 1; }
+        sudo apt-get update -q
+        # shellcheck disable=SC2086
+        sudo apt-get install -y -q --no-install-recommends $PACKAGES
+    - name: Homebrew packages
+      if: steps.plan.outputs.brew-packages != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ steps.plan.outputs.brew-packages }}
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+        HOMEBREW_NO_ANALYTICS: 1
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]] && ! command -v brew >/dev/null; then
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          echo "$HOMEBREW_PREFIX/bin" >>"$GITHUB_PATH"
+        fi
+        command -v brew >/dev/null || { echo "::error::brew-packages need Homebrew, which this runner hasn't got."; exit 1; }
+        # shellcheck disable=SC2086
+        brew install $PACKAGES
+    - name: Chocolatey packages
+      if: steps.plan.outputs.choco-packages != ''
+      shell: pwsh
+      env:
+        PACKAGES: ${{ steps.plan.outputs.choco-packages }}
+      run: |
+        if (-not $IsWindows) { Write-Output "::error::choco-packages are for Windows runners."; exit 1 }
+        choco install --yes --no-progress @($env:PACKAGES -split ' ')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # Some runner images, such as windows-11-arm, come without rustup.
+    - name: rustup (Windows)
+      if: steps.plan.outputs.rust != '' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        if (Get-Command rustup -ErrorAction SilentlyContinue) { exit 0 }
+        $hostArch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
+        $init = Join-Path $env:RUNNER_TEMP 'rustup-init.exe'
+        Invoke-WebRequest "https://static.rust-lang.org/rustup/dist/$hostArch-pc-windows-msvc/rustup-init.exe" -OutFile $init
+        & $init -y --profile minimal --default-toolchain none
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Join-Path $env:USERPROFILE '.cargo\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+    - name: rustup
+      if: steps.plan.outputs.rust != '' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        command -v rustup >/dev/null && exit 0
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+        echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+    - name: Rust
+      if: steps.plan.outputs.rust != ''
+      shell: bash
+      env:
+        RUST: ${{ steps.plan.outputs.rust }}
+        RUST_TARGETS: ${{ steps.plan.outputs.rust-targets }}
+        RUST_COMPONENTS: ${{ steps.plan.outputs.rust-components }}
+      run: bash "$GITHUB_ACTION_PATH/rust.sh"
+    - name: Rust cache
+      if: steps.plan.outputs.rust != '' && inputs.rust-cache != 'false'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.rust-cache-key }}
+        workspaces: ${{ inputs.rust-cache-workspaces || '.' }}
+        cache-directories: ${{ inputs.rust-cache-directories }}
+        save-if: ${{ (inputs.rust-cache-save == '' && github.ref_type != 'tag') || inputs.rust-cache-save == 'true' }}
+    - name: Cargo tools
+      id: cargo-tools
+      if: steps.plan.outputs.cargo-tools != ''
+      continue-on-error: true
+      uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      with:
+        tool: ${{ steps.plan.outputs.cargo-tools-csv }}
+    - name: Cargo tools (cargo install)
+      if: steps.plan.outputs.cargo-tools != '' && steps.cargo-tools.outcome == 'failure'
+      shell: bash
+      env:
+        CARGO_TOOLS: ${{ steps.plan.outputs.cargo-tools }}
+      run: bash "$GITHUB_ACTION_PATH/cargo-install.sh"
+
+    - name: pnpm
+      if: steps.plan.outputs.pnpm != ''
+      uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      with:
+        version: ${{ steps.plan.outputs.pnpm-version }}
+        package_json_file: ${{ steps.plan.outputs.pnpm-package-json }}
+    - name: Node.js
+      if: steps.plan.outputs.node != ''
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: ${{ steps.plan.outputs.node }}
+        cache: ${{ steps.plan.outputs.node-cache }}
+        cache-dependency-path: ${{ steps.plan.outputs.node-lockfile }}
+    - name: Node.js dependencies
+      if: steps.plan.outputs.node-install != ''
+      shell: bash
+      working-directory: ${{ steps.plan.outputs.node-dir }}
+      env:
+        COMMAND: ${{ steps.plan.outputs.node-install }}
+      run: bash -euo pipefail -c "$COMMAND"
+
+    - name: Python
+      if: steps.plan.outputs.python != ''
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: ${{ steps.plan.outputs.python }}
+    - name: pip packages
+      if: steps.plan.outputs.pip-packages != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ steps.plan.outputs.pip-packages }}
+      run: |
+        # shellcheck disable=SC2086
+        python -m pip install --disable-pip-version-check $PACKAGES
+
+    - name: .NET
+      if: steps.plan.outputs.dotnet != ''
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      with:
+        dotnet-version: ${{ steps.plan.outputs.dotnet }}
+    - name: WiX
+      if: steps.plan.outputs.wix != ''
+      shell: pwsh
+      env:
+        WIX: ${{ steps.plan.outputs.wix }}
+        EXTENSIONS: ${{ steps.plan.outputs.wix-extensions }}
+      run: |
+        dotnet tool install --global wix --version $env:WIX
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $tools = Join-Path $HOME '.dotnet' 'tools'
+        $tools | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        $wix = Join-Path $tools 'wix'
+        foreach ($extension in ($env:EXTENSIONS -split ' ' | Where-Object { $_ })) {
+          & $wix extension add --global $extension
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        & $wix --version
+    - name: NSIS
+      if: steps.plan.outputs.nsis != ''
+      shell: pwsh
+      env:
+        NSIS: ${{ steps.plan.outputs.nsis }}
+      run: |
+        if (-not $IsWindows) { Write-Output "::error::nsis is for Windows runners; on Linux, add nsis to apt-packages."; exit 1 }
+        $folders = @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")
+        function Find-Nsis { $folders | Where-Object { Test-Path (Join-Path $_ 'makensis.exe') } | Select-Object -First 1 }
+        if ($env:NSIS -ne 'any') {
+          choco install nsis --version $env:NSIS --yes --no-progress --allow-downgrade
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } elseif (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Find-Nsis)) {
+          # package-nsis's pinned version: Chocolatey's package checks the installer's checksum.
+          $version = (Get-Content -Raw (Join-Path $env:GITHUB_ACTION_PATH '..' 'package-nsis' 'nsis-version')).Trim()
+          choco install nsis --version $version --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        $folder = Find-Nsis
+        if ($folder) { $folder | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
+        elseif (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { Write-Output "::error::makensis wasn't found after installing NSIS."; exit 1 }

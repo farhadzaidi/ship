@@ -1,0 +1,18 @@
+name: Set environment variables
+description: >-
+  Sets environment variables for the job's later steps from a JSON object of NAME: value,
+  where ${NAME} in a value is replaced with that variable's value in this step's environment.
+  Lets a build script get the names it expects, such as MY_SIGN_IDENTITY from
+  ${SHIP_SIGN_IDENTITY}, without a wrapper. Runs in PowerShell, which every GitHub runner has.
+inputs:
+  env:
+    description: 'A JSON object, such as {"MY_TEAM": "${SHIP_TEAM_ID}", "LEVEL": "3"}; empty sets nothing'
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        VARIABLES: ${{ inputs.env }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH set-env.ps1)'

@@ -1,0 +1,35 @@
+# Homebrew cask for a GUI app, rendered for each release by ship's publish-homebrew workflow.
+# {{...}} placeholders are filled once when adopting this template; @...@ placeholders are
+# filled per release: @VERSION@ always, @SHA256_DMG@ through the workflow's checksums input:
+#   checksums: SHA256_DMG={{APP_NAME}}-{version}-macos-universal.dmg
+cask "{{CASK}}" do
+  version "@VERSION@"
+  sha256 "@SHA256_DMG@"
+
+  url "https://github.com/{{OWNER}}/{{REPO}}/releases/download/v#{version}/{{APP_NAME}}-#{version}-macos-universal.dmg"
+  name "{{APP_NAME}}"
+  desc "{{SHORT_DESCRIPTION}}"
+  homepage "{{HOMEPAGE}}"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  # The app's minimum macOS (LSMinimumSystemVersion) as Homebrew names it: 12 :monterey,
+  # 13 :ventura, 14 :sonoma, 15 :sequoia, 26 :tahoe.
+  depends_on macos: ">= :{{MINIMUM_MACOS_NAME}}"
+
+  app "{{APP_NAME}}.app"
+
+  # brew uninstall removes the app and nothing else, as a native uninstall should. It runs
+  # this stanza on upgrades and reinstalls too, so it only quits the app.
+  uninstall quit: "{{BUNDLE_ID}}"
+
+  # brew uninstall --zap also deletes what the app leaves in the user's Library.
+  zap trash: [
+    "~/Library/Application Support/{{APP_NAME}}",
+    "~/Library/Caches/{{BUNDLE_ID}}",
+    "~/Library/Preferences/{{BUNDLE_ID}}.plist",
+  ]
+end

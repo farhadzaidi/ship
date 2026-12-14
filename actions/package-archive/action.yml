@@ -1,0 +1,45 @@
+name: Package an archive
+description: >-
+  Packs a command-line tool's files into a .tar.gz or .zip for a release, under one top
+  folder named like the archive (or none).
+inputs:
+  output:
+    description: The archive's file name, ending in .tar.gz or .zip; {version} and {platform} (SHIP_PLATFORM) are replaced
+    required: true
+  files:
+    description: Files and folders to pack, one per line; path=>name puts one in the archive under another name
+    required: true
+  top-folder:
+    description: Put everything under one folder named like the archive
+    required: false
+    default: "true"
+  output-dir:
+    description: Folder to write it in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+outputs:
+  path:
+    description: The archive's path
+    value: ${{ steps.archive.outputs.path }}
+  name:
+    description: The archive's file name
+    value: ${{ steps.archive.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - id: archive
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+        FILES: ${{ inputs.files }}
+        TOP: ${{ inputs.top-folder }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        export VERSION="${VERSION:-${SHIP_VERSION:-}}" PLATFORM="${SHIP_PLATFORM:-}"
+        export OUTPUT_DIR="${OUTPUT_DIR:-${SHIP_OUTPUT_DIR:-dist/release}}"
+        bash "$GITHUB_ACTION_PATH/archive.sh"

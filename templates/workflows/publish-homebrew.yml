@@ -1,0 +1,41 @@
+# Caller that updates the project's Homebrew tap when a release is published. Copy it to
+# .github/workflows/publish-homebrew.yml and fill the {{...}} placeholders. It publishes only
+# with the TAP_TOKEN secret set: a fine-grained token with Contents read and write on the tap
+# repository and nothing else. Run it by hand to retry, or as a dry run to see the result.
+name: Publish to Homebrew
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v1.2.3
+        required: true
+        type: string
+      dry_run:
+        description: Render and check without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    uses: "{{SHIP_REPO}}/.github/workflows/publish-homebrew.yml@{{SHIP_SHA}}" # {{SHIP_VERSION}}
+    permissions:
+      contents: read
+      id-token: write
+    secrets:
+      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      tap: "{{OWNER}}/homebrew-tap"
+      kind: cask                  # formula for a command-line tool
+      name: "{{CASK}}"
+      template: packaging/homebrew/{{CASK}}.rb.template
+      # help: See docs/releasing.md for the one-time setup.   # added to the missing-token notice
+      checksums: |
+        SHA256_DMG={{APP_NAME}}-{version}-macos-universal.dmg

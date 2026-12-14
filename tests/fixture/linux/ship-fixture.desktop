@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Ship Fixture
+Exec=ship-fixture
+Terminal=true
+Categories=Utility;

@@ -1,0 +1,102 @@
+name: Package a Windows Installer (MSI)
+description: >-
+  Builds an .msi from the project's WiX source with WiX (5 by default), passing Version
+  (the version's numbers) and Arch, plus the project's defines. Installs WiX and the
+  extensions when they're missing. Unsigned; sign it afterwards with sign-windows.
+inputs:
+  source:
+    description: The project's .wxs file
+    required: true
+  output:
+    description: The package's file name; {name} (the source's base name), {version}, and {arch} are replaced
+    required: false
+    default: "{name}-{version}-windows-{arch}.msi"
+  output-dir:
+    description: Folder to write it in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+  arch:
+    description: x64, arm64, or x86; empty uses the runner's
+    required: false
+    default: ""
+  extensions:
+    description: WiX extensions, such as WixToolset.Util.wixext WixToolset.UI.wixext, at WiX's version unless written name/version
+    required: false
+    default: ""
+  defines:
+    description: >-
+      Preprocessor variables, as NAME=value lines or a JSON object. ${NAME} expands
+      environment variables (such as ${GITHUB_WORKSPACE}); a value of
+      powershell-encoded:<file> becomes that script encoded for PowerShell's -EncodedCommand.
+    required: false
+    default: ""
+  wix:
+    description: The WiX version to install when wix isn't on PATH
+    required: false
+    default: 5.0.2
+outputs:
+  path:
+    description: The package's path
+    value: ${{ steps.msi.outputs.path }}
+  name:
+    description: The package's file name
+    value: ${{ steps.msi.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: pwsh
+      run: |
+        $wix = Get-Command wix -ErrorAction SilentlyContinue
+        if (-not $wix) { $wix = Get-Command (Join-Path $HOME '.dotnet' 'tools' 'wix') -ErrorAction SilentlyContinue }
+        if ($wix) { "wix=$($wix.Source)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT }
+        if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { "dotnet=missing" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT }
+    - if: steps.find.outputs.wix == '' && steps.find.outputs.dotnet == 'missing'
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      with:
+        dotnet-version: 8.0.x
+    - id: install
+      if: steps.find.outputs.wix == ''
+      shell: pwsh
+      env:
+        WIX: ${{ inputs.wix }}
+      run: |
+        dotnet tool install --global wix --version $env:WIX
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $tools = Join-Path $HOME '.dotnet' 'tools'
+        $tools | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        "wix=$(Join-Path $tools 'wix')" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+    # Extensions are cached per WiX version; add the ones not there yet.
+    - if: inputs.extensions != ''
+      shell: pwsh
+      env:
+        WIX: ${{ steps.find.outputs.wix || steps.install.outputs.wix }}
+        EXTENSIONS: ${{ inputs.extensions }}
+      run: |
+        $version = ((& $env:WIX --version) -split '[+ ]')[0]
+        $have = (& $env:WIX extension list --global) -join "`n"
+        foreach ($extension in ($env:EXTENSIONS -split '[\s,]+' | Where-Object { $_ })) {
+          if ($extension -notmatch '/') { $extension = "$extension/$version" }
+          if ($have -match [regex]::Escape(($extension -split '/')[0])) { continue }
+          & $env:WIX extension add --global $extension
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+    - id: msi
+      shell: pwsh
+      env:
+        WIX: ${{ steps.find.outputs.wix || steps.install.outputs.wix }}
+        SOURCE: ${{ inputs.source }}
+        OUTPUT: ${{ inputs.output }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+        ARCH: ${{ inputs.arch }}
+        EXTENSIONS: ${{ inputs.extensions }}
+        DEFINES: ${{ inputs.defines }}
+      run: |
+        if (-not $env:VERSION) { $env:VERSION = $env:SHIP_VERSION }
+        if (-not $env:OUTPUT_DIR) { $env:OUTPUT_DIR = if ($env:SHIP_OUTPUT_DIR) { $env:SHIP_OUTPUT_DIR } else { 'dist/release' } }
+        & (Join-Path $env:GITHUB_ACTION_PATH 'msi.ps1')

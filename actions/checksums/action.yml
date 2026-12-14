@@ -1,0 +1,23 @@
+name: Write SHA256SUMS
+description: Writes the SHA-256 of every file in a folder to a checksum file in that folder.
+inputs:
+  directory:
+    description: The folder holding the files
+    required: true
+  output:
+    description: The checksum file's name, written inside the folder
+    required: false
+    default: SHA256SUMS
+outputs:
+  path:
+    description: The checksum file's path
+    value: ${{ steps.sums.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: sums
+      shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+        OUTPUT: ${{ inputs.output }}
+      run: bash "$GITHUB_ACTION_PATH/checksums.sh"

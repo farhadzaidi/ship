@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    How the installer treats {{APP_NAME}}.app, for pkgbuild's component property list.
+    Not relocatable, so it always installs into /Applications rather than over whichever copy
+    macOS last saw, such as one in Downloads. Not version-checked, so installing an older
+    version goes back to it instead of quietly doing nothing. An upgrade replaces the whole
+    bundle. Add a ChildBundles entry for each nested app bundle, also non-relocatable.
+-->
+<plist version="1.0">
+<array>
+	<dict>
+		<key>BundleHasStrictIdentifier</key>
+		<true/>
+		<key>BundleIsRelocatable</key>
+		<false/>
+		<key>BundleIsVersionChecked</key>
+		<false/>
+		<key>BundleOverwriteAction</key>
+		<string>upgrade</string>
+		<key>RootRelativeBundlePath</key>
+		<string>{{APP_NAME}}.app</string>
+	</dict>
+</array>
+</plist>

@@ -1,0 +1,151 @@
+name: Package a macOS disk image
+description: >-
+  Builds a "drag to Applications" disk image from an app with dmgbuild, laid out from
+  inputs (window size, icon positions, background, volume icon) or by the project's own
+  dmgbuild settings file, then signs it when given an identity. Installs dmgbuild when it
+  isn't on PATH. Notarize the image afterwards with ship's notarize action.
+inputs:
+  app:
+    description: The .app bundle, signed (and notarized and stapled, so it opens offline)
+    required: true
+  output:
+    description: The disk image's file name; {app}, {version}, and {arch} (universal, arm64, x86_64) are replaced
+    required: false
+    default: "{app}-{version}-macos-{arch}.dmg"
+  output-dir:
+    description: Folder to write it in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+  volume-name:
+    description: The volume's name, shown in Finder's title bar; empty uses the app's name
+    required: false
+    default: ""
+  settings:
+    description: The project's own dmgbuild settings file; empty uses ship's, laid out from the inputs below
+    required: false
+    default: ""
+  background:
+    description: Background image (a .tiff holding 1x and 2x, or a .png with a @2x beside it)
+    required: false
+    default: ""
+  icon:
+    description: The volume's icon, an .icns
+    required: false
+    default: ""
+  window-size:
+    description: The window's content size in points, WIDTHxHEIGHT (the title bar is added); match the background
+    required: false
+    default: 640x360
+  icon-size:
+    description: Icon size in points
+    required: false
+    default: "128"
+  text-size:
+    description: Label text size in points
+    required: false
+    default: "13"
+  app-position:
+    description: The app icon's centre, X,Y in points; empty puts it a quarter of the way across
+    required: false
+    default: ""
+  applications-position:
+    description: The Applications link's centre, X,Y in points; empty puts it three quarters of the way across
+    required: false
+    default: ""
+  hide-extension:
+    description: Hide .app under the app's icon
+    required: false
+    default: "false"
+  format:
+    description: dmgbuild's image format
+    required: false
+    default: UDZO
+  filesystem:
+    description: dmgbuild's filesystem
+    required: false
+    default: HFS+
+  defines:
+    description: More dmgbuild defines for a project's own settings file, as NAME=value lines or a JSON object; ${NAME} expands environment variables
+    required: false
+    default: ""
+  identity:
+    description: Developer ID Application identity to sign the image with; empty leaves it unsigned
+    required: false
+    default: ""
+  keychain:
+    description: Keychain holding the identity
+    required: false
+    default: ""
+  dmgbuild:
+    description: The dmgbuild to install when it isn't on PATH, as a pip requirement
+    required: false
+    default: dmgbuild>=1.6.7,<2
+outputs:
+  path:
+    description: The disk image's path
+    value: ${{ steps.dmg.outputs.path }}
+  name:
+    description: The disk image's file name
+    value: ${{ steps.dmg.outputs.name }}
+  signing:
+    description: developer-id or unsigned
+    value: ${{ steps.dmg.outputs.signing }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      run: |
+        if command -v dmgbuild >/dev/null; then
+          echo "dmgbuild=$(command -v dmgbuild)" >>"$GITHUB_OUTPUT"
+        fi
+    # dmgbuild 1.6.7 and newer, which write a background current Finder shows, need Python
+    # 3.11 or newer. Installed into a virtual environment of its own, leaving PATH alone.
+    - id: python
+      if: steps.find.outputs.dmgbuild == ''
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: "3.12"
+        update-environment: false
+    - id: install
+      if: steps.find.outputs.dmgbuild == ''
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        REQUIREMENT: ${{ inputs.dmgbuild }}
+      run: |
+        venv="$RUNNER_TEMP/ship-dmgbuild"
+        "$PYTHON" -m venv "$venv"
+        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "$REQUIREMENT"
+        echo "dmgbuild=$venv/bin/dmgbuild" >>"$GITHUB_OUTPUT"
+    - id: dmg
+      shell: bash
+      env:
+        DMGBUILD: ${{ steps.find.outputs.dmgbuild || steps.install.outputs.dmgbuild }}
+        APP: ${{ inputs.app }}
+        OUTPUT: ${{ inputs.output }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+        VOLUME_NAME: ${{ inputs.volume-name }}
+        SETTINGS: ${{ inputs.settings }}
+        BACKGROUND: ${{ inputs.background }}
+        ICON: ${{ inputs.icon }}
+        WINDOW_SIZE: ${{ inputs.window-size }}
+        ICON_SIZE: ${{ inputs.icon-size }}
+        TEXT_SIZE: ${{ inputs.text-size }}
+        APP_POSITION: ${{ inputs.app-position }}
+        APPLICATIONS_POSITION: ${{ inputs.applications-position }}
+        HIDE_EXTENSION: ${{ inputs.hide-extension }}
+        FORMAT: ${{ inputs.format }}
+        FILESYSTEM: ${{ inputs.filesystem }}
+        DEFINES: ${{ inputs.defines }}
+        IDENTITY: ${{ inputs.identity }}
+        KEYCHAIN: ${{ inputs.keychain }}
+      run: |
+        export VERSION="${VERSION:-${SHIP_VERSION:-}}"
+        export OUTPUT_DIR="${OUTPUT_DIR:-${SHIP_OUTPUT_DIR:-dist/release}}"
+        bash "$GITHUB_ACTION_PATH/dmg.sh"

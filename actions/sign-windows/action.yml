@@ -1,0 +1,33 @@
+name: Sign Windows files
+description: >-
+  The hook for Windows code signing: runs the project's signing command (PowerShell) once
+  per file, with the file's path in SHIP_SIGN_FILE, such as
+  signtool sign /fd sha256 /tr http://timestamp.example /td sha256 /a "$env:SHIP_SIGN_FILE".
+  Use it on the programs before packaging and on the .msi and setup .exe after.
+inputs:
+  command:
+    description: PowerShell command that signs $env:SHIP_SIGN_FILE
+    required: true
+  files:
+    description: Files to sign, as paths or wildcard patterns, one per line
+    required: true
+  secrets:
+    description: >-
+      What the command needs, as NAME=value lines or a JSON object, such as a secret holding
+      them; each becomes an environment variable of the command, masked in the log
+    required: false
+    default: ""
+  secret-names:
+    description: Names the secrets must hold, separated by spaces, commas, or newlines; empty checks nothing
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        COMMAND: ${{ inputs.command }}
+        FILES: ${{ inputs.files }}
+        SHIP_SECRETS: ${{ inputs.secrets }}
+        SECRET_NAMES: ${{ inputs.secret-names }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH sign.ps1)'

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The installer's product definition, for when the project wants its own rather than the
+    one ship's package-pkg makes from inputs: give it as the release matrix's pkg.distribution,
+    with this folder's pictures and pages as pkg.resources, and component.plist as
+    pkg.component-plist. Only needed for something the inputs don't cover; otherwise drop it.
+
+    ship fills @PACKAGE_ID@ (pkg.identifier), @VERSION@, @MINIMUM_SYSTEM_VERSION@ (the app's
+    LSMinimumSystemVersion), @HOST_ARCHITECTURES@, @COMPONENT@ (the component package's
+    file name), @TITLE@, and @INSTALL_LOCATION@.
+
+    It installs into /Applications only, with no location or customize choice: rootVolumeOnly,
+    though deprecated, is what hides "Change Install Location"; a domains element always
+    shows it. hostArchitectures lets it run natively on Apple silicon and Intel.
+
+    Branding is light: a background image (and a dark-mode one), and a short welcome and
+    conclusion. Background images are 620x418 points. For sharp Retina images, combine a 1x
+    and a 2x PNG into one TIFF (tiffutil with its cathidpicheck option) and name that file
+    here instead. Delete what you don't use.
+-->
+<installer-gui-script minSpecVersion="2">
+    <title>@TITLE@</title>
+    <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="@HOST_ARCHITECTURES@"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MINIMUM_SYSTEM_VERSION@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <background file="background.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <background-darkAqua file="background-dark.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="@PACKAGE_ID@"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="@PACKAGE_ID@" visible="false">
+        <pkg-ref id="@PACKAGE_ID@"/>
+    </choice>
+    <pkg-ref id="@PACKAGE_ID@" version="@VERSION@" onConclusion="none">@COMPONENT@</pkg-ref>
+</installer-gui-script>

@@ -1,0 +1,298 @@
+# ship's own checks: workflow and shell lint, the actions' tests, the macOS packaging actions
+# used on their own, and a dry run of the release workflow that bumps the fixture's version,
+# builds it on every runner a desktop app ships from, and packages it as each platform's
+# installers, which the last job installs and runs.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # actionlint (pinned and checksum-verified), shellcheck, and the templates' placeholders.
+      - name: Lint
+        run: tests/lint.sh
+      # Ubuntu's runners have PowerShell, so set-env and the Windows packaging helpers are tested here too.
+      - name: Tests
+        run: tests/actions.sh
+
+  # The macOS actions as a project's own workflow would use them: sign a universal app ad hoc
+  # (no secrets here), a disk image from the project's own dmgbuild settings, an installer
+  # package made from inputs, installed for real, and an archive.
+  macos-actions:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Tests
+        run: tests/actions.sh
+      # Without secrets, signing imports nothing, says so, and cleans up after itself.
+      - id: signing
+        uses: ./actions/macos-signing
+      - name: Nothing imported
+        env:
+          SIGNING: ${{ steps.signing.outputs.signing }}
+          NOTARIZATION: ${{ steps.signing.outputs.notarization }}
+        run: '[[ "$SIGNING" == none && "$NOTARIZATION" == no ]]'
+      - if: always()
+        uses: ./actions/macos-signing-cleanup
+
+      - name: A universal app with a helper
+        run: |
+          printf '#include <stdio.h>\nint main(void) { puts("standalone"); return 0; }\n' >"$RUNNER_TEMP/main.c"
+          app="dist/Standalone.app"
+          helper="$app/Contents/Helpers/Standalone Helper.app"
+          mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS"
+          clang -arch arm64 -arch x86_64 -o "$app/Contents/MacOS/standalone" "$RUNNER_TEMP/main.c"
+          cp "$app/Contents/MacOS/standalone" "$helper/Contents/MacOS/helper"
+          sed -e 's/ship-fixture/standalone/' -e 's/io.github.ship.Fixture/io.github.ship.Standalone/' \
+            tests/fixture/macos/Info.plist >"$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string helper' \
+            -c 'Add :CFBundleIdentifier string io.github.ship.Standalone.Helper' "$helper/Contents/Info.plist"
+      - id: sign
+        uses: ./actions/macos-sign
+        with:
+          app: dist/Standalone.app
+          architectures: arm64 x86_64
+      - name: Signed ad hoc, inside out
+        env:
+          ARCH: ${{ steps.sign.outputs.arch }}
+          SIGNING: ${{ steps.sign.outputs.signing }}
+        run: |
+          [[ "$ARCH" == universal && "$SIGNING" == ad-hoc ]]
+          codesign --verify --strict "dist/Standalone.app/Contents/Helpers/Standalone Helper.app"
+          [[ "$(codesign -d --verbose=2 dist/Standalone.app 2>&1)" == *'flags=0x10002(adhoc,runtime)'* ]]
+      - id: dmg
+        uses: ./actions/package-dmg
+        with:
+          app: dist/Standalone.app
+          version: 1.2.3
+          settings: tests/fixture/macos/dmg-settings.py
+          defines: |
+            label=${GITHUB_WORKSPACE}/tests/fixture/extra.txt
+      - id: pkg
+        uses: ./actions/package-pkg
+        with:
+          app: dist/Standalone.app
+          version: 1.2.3
+          identifier: io.github.ship.Standalone.pkg
+          welcome: tests/fixture/macos/installer/resources/welcome.txt
+          background: tests/fixture/macos/background.png
+      - uses: ./actions/package-archive
+        with:
+          output: standalone-{version}-macos.tar.gz
+          version: 1.2.3
+          files: |
+            dist/Standalone.app/Contents/MacOS/standalone
+            tests/fixture/extra.txt=>docs/extra.txt
+      - name: Check the packages
+        env:
+          DMG: ${{ steps.dmg.outputs.path }}
+          PKG: ${{ steps.pkg.outputs.path }}
+        run: |
+          set -x
+          ls -l dist/release
+          [[ "$(basename "$DMG")" == Standalone-1.2.3-macos-universal.dmg ]]
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$DMG"
+          [[ -L "$mount/Applications" && -d "$mount/Standalone.app" && -f "$mount/extra.txt" ]]
+          codesign --verify --strict "$mount/Standalone.app"
+          hdiutil detach "$mount"
+          expanded="$(mktemp -d)/pkg"
+          pkgutil --expand "$PKG" "$expanded"
+          grep -q 'hostArchitectures="arm64,x86_64"' "$expanded/Distribution"
+          grep -q '<os-version min="12.0"/>' "$expanded/Distribution"
+          grep -q 'relocatable="false"' "$expanded/Standalone.pkg/PackageInfo"
+          sudo installer -pkg "$PKG" -target /
+          [[ "$(/Applications/Standalone.app/Contents/MacOS/standalone)" == standalone ]]
+          pkgutil --pkg-info io.github.ship.Standalone.pkg
+          tar -tzf dist/release/standalone-1.2.3-macos.tar.gz | grep -x 'standalone-1.2.3-macos/docs/extra.txt'
+
+  # Every tool field a Rust and Tauri app needs, on each runner, and every packaging field:
+  # the fixture's build scripts check each tool works and that the version files hold the
+  # bumped version. No secrets, so macOS signs ad hoc and leaves the installers unsigned. On
+  # ubuntu-22.04-arm, wasm-bindgen 0.2.130's prebuilt binary needs a newer glibc than the
+  # runner's, so that entry also checks the fallback to cargo install.
+  #
+  # ship is this repository at this commit, named outright rather than found through the
+  # OIDC token, which pull requests from forks don't get.
+  release-dry-run:
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      ship-repository: ${{ github.repository }}
+      ship-ref: ${{ github.sha }}
+      app-name: Fixture
+      dry-run: true
+      bump: minor
+      tag-prefix: fixture-v
+      version-files: |
+        tests/fixture/crate/Cargo.toml
+        tests/fixture/crate/Cargo.lock
+        tests/fixture/ui/package.json
+        tests/fixture/macos/Info.plist
+        tests/fixture/version.txt regex:^version (\S+)$
+      artifact-prefix: fixture-
+      build-matrix: |
+        [
+          {"name": "macos-universal", "runner": "macos-15",
+           "rust-targets": ["wasm32-unknown-unknown", "aarch64-apple-darwin", "x86_64-apple-darwin"],
+           "rust-cache-workspaces": "tests/fixture/crate -> target",
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "tests/fixture/ui",
+           "python": "3.12", "pip-packages": ["dmgbuild>=1.6.7"],
+           "env": {"FIXTURE_PLATFORM": "platform ${SHIP_PLATFORM}",
+                   "FIXTURE_SIGN_IDENTITY": "${SHIP_SIGN_IDENTITY}",
+                   "FIXTURE_TARGETS": "aarch64-apple-darwin x86_64-apple-darwin"},
+           "summary": "The fixture built.",
+           "build": "tests/fixture/build.sh",
+           "app": "dist/Fixture.app", "architectures": ["arm64", "x86_64"],
+           "dmg": {"output": "Fixture-{version}-macos-{arch}.dmg", "background": "tests/fixture/macos/background.png",
+                   "window-size": "640x360", "app-position": [170, 165], "applications-position": "470,165"},
+           "pkg": {"output": "Fixture-{version}-macos-{arch}.pkg", "identifier": "io.github.ship.Fixture.pkg",
+                   "distribution": "tests/fixture/macos/installer/Distribution.xml",
+                   "component-plist": "tests/fixture/macos/installer/component.plist",
+                   "scripts": "tests/fixture/macos/installer/scripts",
+                   "resources": "tests/fixture/macos/installer/resources"}},
+          {"name": "windows-x64", "runner": "windows-latest", "shell": "pwsh",
+           "rust-targets": "wasm32-unknown-unknown x86_64-pc-windows-msvc",
+           "rust-cache-workspaces": "tests/fixture/crate -> target",
+           "cargo-tools": "wasm-bindgen-cli@0.2.130",
+           "pnpm": true, "node-dir": "tests/fixture/ui",
+           "dotnet": "8.0.x", "wix": "5.0.2", "wix-extensions": "WixToolset.Util.wixext",
+           "env": {"FIXTURE_PLATFORM": "platform ${SHIP_PLATFORM}", "FIXTURE_TARGET": "x86_64-pc-windows-msvc"},
+           "build": "./tests/fixture/build.ps1",
+           "msi": {"source": "tests/fixture/windows/fixture.wxs", "output": "ship-fixture-{version}-windows-{arch}.msi",
+                   "extensions": ["WixToolset.Util.wixext"],
+                   "defines": {"BinDir": "${GITHUB_WORKSPACE}\\dist\\bin",
+                               "Greeting": "powershell-encoded:tests/fixture/windows/greeting.ps1"}},
+           "nsis": {"script": "tests/fixture/windows/fixture.nsi", "output": "ship-fixture-{version}-windows-{arch}-setup.exe",
+                    "defines": "BINDIR=${GITHUB_WORKSPACE}\\dist\\bin"},
+           "archive": {"output": "ship-fixture-{version}-{platform}.zip", "files": ["dist/bin/ship-fixture.exe"]},
+           "windows-sign": {"command": "Write-Output \"would sign $env:SHIP_SIGN_FILE\"; if (-not (Test-Path $env:SHIP_SIGN_FILE)) { exit 1 }",
+                            "files": ["dist/bin/*.exe"]}},
+          {"name": "windows-arm64", "runner": "windows-11-arm", "shell": "pwsh",
+           "rust-targets": "wasm32-unknown-unknown aarch64-pc-windows-msvc",
+           "rust-cache-workspaces": "tests/fixture/crate -> target",
+           "cargo-tools": "wasm-bindgen-cli@0.2.130",
+           "pnpm": true, "node-dir": "tests/fixture/ui",
+           "env": {"FIXTURE_PLATFORM": "platform ${SHIP_PLATFORM}", "FIXTURE_TARGET": "aarch64-pc-windows-msvc"},
+           "build": "./tests/fixture/build.ps1",
+           "msi": {"source": "tests/fixture/windows/fixture.wxs", "output": "ship-fixture-{version}-windows-{arch}.msi",
+                   "defines": {"BinDir": "${GITHUB_WORKSPACE}\\dist\\bin",
+                               "Greeting": "powershell-encoded:tests/fixture/windows/greeting.ps1"}},
+           "nsis": {"script": "tests/fixture/windows/fixture.nsi", "output": "ship-fixture-{version}-windows-{arch}-setup.exe",
+                    "defines": {"BINDIR": "${GITHUB_WORKSPACE}\\dist\\bin"}}},
+          {"name": "linux-x86_64", "runner": "ubuntu-22.04",
+           "rust-targets": "wasm32-unknown-unknown x86_64-unknown-linux-gnu",
+           "rust-cache-workspaces": "tests/fixture/crate -> target",
+           "cargo-tools": "wasm-bindgen-cli@0.2.130",
+           "pnpm": true, "node-dir": "tests/fixture/ui",
+           "apt-packages": ["build-essential", "pkg-config"],
+           "env": {"FIXTURE_PLATFORM": "platform ${SHIP_PLATFORM}", "FIXTURE_TARGETS": "x86_64-unknown-linux-gnu"},
+           "build": "tests/fixture/build.sh",
+           "linux": {"config": "tests/fixture/linux/nfpm.yaml"}},
+          {"name": "linux-aarch64", "runner": "ubuntu-22.04-arm",
+           "rust-targets": "wasm32-unknown-unknown aarch64-unknown-linux-gnu",
+           "rust-cache-workspaces": "tests/fixture/crate -> target",
+           "cargo-tools": "wasm-bindgen-cli@0.2.130",
+           "pnpm": true, "node-dir": "tests/fixture/ui",
+           "apt-packages": ["build-essential", "pkg-config"],
+           "env": {"FIXTURE_PLATFORM": "platform ${SHIP_PLATFORM}", "FIXTURE_TARGETS": "aarch64-unknown-linux-gnu"},
+           "build": "tests/fixture/build.sh",
+           "linux": {"config": "tests/fixture/linux/nfpm.yaml", "formats": ["deb", "rpm", "tar.gz"]}}
+        ]
+      extra-files: tests/fixture/extra.txt
+      expected-files: |
+        Fixture-{version}-macos-universal.dmg
+        Fixture-{version}-macos-universal.pkg
+        ship-fixture-{version}-windows-x64.msi
+        ship-fixture-{version}-windows-x64-setup.exe
+        ship-fixture-{version}-windows-x64.zip
+        ship-fixture-{version}-windows-arm64.msi
+        ship-fixture-{version}-windows-arm64-setup.exe
+        ship-fixture_{version}_amd64.deb
+        ship-fixture_{version}_arm64.deb
+        ship-fixture-{version}-1.x86_64.rpm
+        ship-fixture-{version}-1.aarch64.rpm
+        ship-fixture-{version}-linux-x86_64.tar.gz
+        ship-fixture-{version}-linux-aarch64.tar.gz
+        extra.txt
+
+  # The dry run's packages, installed and run on each kind of machine.
+  installed:
+    needs: release-dry-run
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.release-dry-run.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: fixture-*
+          merge-multiple: true
+          path: packages
+      - name: The version was bumped
+        shell: bash
+        run: '[[ "$VERSION" == 0.1.0 ]]'
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          set -x
+          cd packages
+          deb="ship-fixture_${VERSION}_amd64.deb" rpm="ship-fixture-${VERSION}-1.x86_64.rpm"
+          top="ship-fixture-${VERSION}-linux-x86_64"
+          sudo apt-get install -y -q "./$deb"
+          [[ "$(ship-fixture)" == "ship-fixture $VERSION" ]]
+          [[ -f /usr/share/applications/io.github.ship.Fixture.desktop ]]
+          [[ "$(dpkg-deb --field "$deb" Version)" == "$VERSION" ]]
+          tar -xzf "$top.tar.gz"
+          [[ "$("$top/usr/bin/ship-fixture")" == "ship-fixture $VERSION" ]]
+          sudo apt-get install -y -q rpm >/dev/null
+          rpm -qip "$rpm"
+          rpm -qlp "$rpm" | grep -x /usr/bin/ship-fixture
+      - name: Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location packages
+          $msi = Start-Process msiexec -ArgumentList '/i', "ship-fixture-$env:VERSION-windows-x64.msi", '/qn', '/l*v', 'msi.log' -Wait -PassThru
+          if ($msi.ExitCode -ne 0) { Get-Content msi.log -Tail 50; throw "msiexec exited with $($msi.ExitCode)" }
+          $said = & "$env:LOCALAPPDATA\Programs\ShipFixture\ship-fixture.exe"
+          if ($said -ne "ship-fixture $env:VERSION") { throw "The MSI's program says '$said'" }
+          $setup = Start-Process ".\ship-fixture-$env:VERSION-windows-x64-setup.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The setup program exited with $($setup.ExitCode)" }
+          $said = & "$env:LOCALAPPDATA\Programs\ShipFixtureSetup\ship-fixture.exe"
+          if ($said -ne "ship-fixture $env:VERSION") { throw "The setup program's program says '$said'" }
+          Expand-Archive "ship-fixture-$env:VERSION-windows-x64.zip" zip
+          if (-not (Test-Path "zip\ship-fixture-$env:VERSION-windows-x64\ship-fixture.exe")) { throw "The zip's layout is wrong" }
+      - name: macOS packages
+        if: runner.os == 'macOS'
+        run: |
+          set -x
+          cd packages
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "Fixture-$VERSION-macos-universal.dmg"
+          [[ -L "$mount/Applications" && -f "$mount/.background.png" ]]
+          [[ "$("$mount/Fixture.app/Contents/MacOS/ship-fixture")" == "ship-fixture $VERSION" ]]
+          codesign --verify --strict "$mount/Fixture.app"
+          hdiutil detach "$mount"
+          sudo installer -pkg "Fixture-$VERSION-macos-universal.pkg" -target /
+          [[ "$(/Applications/Fixture.app/Contents/MacOS/ship-fixture)" == "ship-fixture $VERSION" ]]
+          grep -qx "preinstall /Applications" /tmp/ship-fixture-install.log
+          grep -qx "postinstall /Applications" /tmp/ship-fixture-install.log
+          pkgutil --pkg-info io.github.ship.Fixture.pkg | grep -x "version: $VERSION"

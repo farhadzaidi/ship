@@ -1,0 +1,38 @@
+name: Notarize and staple
+description: >-
+  Submits files to Apple's notary service with an App Store Connect API key, waits for the
+  verdict, prints Apple's log on failure, then staples and validates the ticket. An .app is
+  zipped for submission and the app itself is stapled.
+inputs:
+  files:
+    description: Files to notarize (.dmg, .pkg, .zip, or .app), as paths or shell patterns, one per line
+    required: true
+  key-path:
+    description: Path of the .p8 API key (macos-signing's notary-key-path output)
+    required: true
+  key-id:
+    description: App Store Connect API key ID
+    required: true
+  issuer-id:
+    description: App Store Connect issuer ID
+    required: true
+  staple:
+    description: Staple the ticket to each file (zip files can't be stapled and are skipped)
+    required: false
+    default: "true"
+  timeout:
+    description: How long to wait for each verdict, as notarytool's --timeout takes it
+    required: false
+    default: 1h
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        KEY_PATH: ${{ inputs.key-path }}
+        KEY_ID: ${{ inputs.key-id }}
+        ISSUER_ID: ${{ inputs.issuer-id }}
+        STAPLE: ${{ inputs.staple }}
+        TIMEOUT: ${{ inputs.timeout }}
+      run: bash "$GITHUB_ACTION_PATH/notarize.sh"

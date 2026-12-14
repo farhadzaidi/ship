@@ -1,0 +1,12 @@
+{
+  "name": "ship-fixture-ui",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "build": "node -e \"console.log(require('is-number')(1) ? 'ui built' : 'broken')\""
+  },
+  "dependencies": {
+    "is-number": "7.0.0"
+  }
+}

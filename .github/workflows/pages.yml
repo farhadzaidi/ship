@@ -1,0 +1,58 @@
+# Reusable: publishes a static site folder, such as a download page, with GitHub Pages.
+# Turn Pages on once, set to deploy from Actions:
+#   gh api -X POST repos/OWNER/REPO/pages -f build_type=workflow
+#
+# The caller grants: contents: read, pages: write, id-token: write.
+name: Pages
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: The folder to publish
+        required: false
+        type: string
+        default: site
+      build-command:
+        description: Optional bash command run first, which must leave the site in path
+        required: false
+        type: string
+        default: ""
+    outputs:
+      url:
+        description: The published site's address
+        value: ${{ jobs.deploy.outputs.url }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build
+        if: inputs.build-command != ''
+        shell: bash
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: ${{ inputs.path }}
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

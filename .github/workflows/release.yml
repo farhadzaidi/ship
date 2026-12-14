@@ -1,0 +1,804 @@
+# Reusable release pipeline for downloadable programs.
+#
+# Run on a branch (workflow_dispatch), it works out the next version (an exact version, or
+# the current one bumped), writes it into the project's version files in each build's
+# checkout, builds and packages every platform with it, and only when every build passed
+# commits "Release X.Y.Z" with the version files, tags it, and drafts a GitHub release with
+# the packages, SHA256SUMS, and build provenance. Run on a pushed tag, it releases the tag's
+# version, which the version files must hold. A dry run does everything but the push and the
+# release, leaving the packages as the run's artifacts; a failed run leaves the repository
+# untouched.
+#
+# The caller grants: contents: write, id-token: write, attestations: write.
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      app-name:
+        description: The app's display name, used in the release title and the tag's message
+        required: true
+        type: string
+      version-files:
+        description: >-
+          Files holding the version, one "<path> [<kind>]" per line, the first being the source
+          of truth; they must all agree. Kinds: cargo, cargo-lock, toml:<table>.<key>,
+          json:<field>, plist[:<Key>], regex:<pattern>; without one it follows from the file
+          name (Cargo.toml, Cargo.lock, pyproject.toml, *.json, *.plist). Empty takes the
+          current version from the newest tag and changes no files.
+        required: false
+        type: string
+        default: ""
+      bump:
+        description: patch, minor, major, or none (release the version the files hold)
+        required: false
+        type: string
+        default: none
+      version:
+        description: An exact version to release, such as 1.0.0; overrides bump
+        required: false
+        type: string
+        default: ""
+      tag-prefix:
+        description: What comes before the version in a release tag
+        required: false
+        type: string
+        default: v
+      dry-run:
+        description: Build and check everything, but push, attest, and release nothing
+        required: false
+        type: boolean
+        default: false
+      replace:
+        description: >-
+          Re-release a version that's already tagged, for one nobody uses yet: once every
+          build passes, the tag moves to this run's commit and the earlier release gives way
+          to a new draft carrying its notes. Machines that installed the earlier build don't
+          see the new one as an update.
+        required: false
+        type: boolean
+        default: false
+      release-branches:
+        description: Branches besides the default branch a release may run on, as shell patterns, one per line (such as release/*)
+        required: false
+        type: string
+        default: ""
+      commit-message:
+        description: The release commit's message; {app} and {version} are replaced
+        required: false
+        type: string
+        default: Release {version}
+      build-matrix:
+        description: >-
+          JSON list of build jobs, one per platform. Each needs name (the artifact suffix and
+          SHIP_PLATFORM), runner, and build (the project's build command). The packaging
+          fields (app, dmg, pkg, msi, nsis, linux, archive, windows-sign, notarize), the tool
+          fields of ship's setup-tools action, and the rest are documented in the pipeline
+          reference in ship's skill. Leave empty when the caller builds the packages itself
+          and uploads them as artifacts named <artifact-prefix><anything>.
+        required: false
+        type: string
+        default: ""
+      output-dir:
+        description: Folder the release files are collected in on each build
+        required: false
+        type: string
+        default: dist/release
+      artifact-prefix:
+        description: Prefix of the build artifacts the release collects
+        required: false
+        type: string
+        default: packages-
+      extra-files:
+        description: Repository files to attach to the release as they are, one per line, such as install scripts
+        required: false
+        type: string
+        default: ""
+      expected-files:
+        description: >-
+          Every file the release must hold, one per line, as names or shell patterns, where
+          {version} stands for the version. SHA256SUMS is added after the check. Empty skips it.
+        required: false
+        type: string
+        default: ""
+      strict-files:
+        description: Fail on any release file that no expected-files line matches
+        required: false
+        type: boolean
+        default: true
+      macos-sign:
+        description: Sign on macOS build jobs with an app or macos-signing, when the certificate secrets are set
+        required: false
+        type: boolean
+        default: true
+      macos-notarize:
+        description: Notarize on those jobs, when the App Store Connect secrets are set
+        required: false
+        type: boolean
+        default: true
+      macos-require:
+        description: >-
+          For a real release (not a dry run), fail unless these are available on signing
+          jobs: comma-separated application, installer, notarization. Empty requires nothing.
+        required: false
+        type: string
+        default: ""
+      attest:
+        description: Attest build provenance for every release file
+        required: false
+        type: boolean
+        default: true
+      draft:
+        description: Create the release as a draft, for a person to publish
+        required: false
+        type: boolean
+        default: true
+      release-title:
+        description: The release's title and the tag's message; {app} and {version} are replaced
+        required: false
+        type: string
+        default: "{app} {version}"
+      notes-file:
+        description: A repository file with the release notes; empty generates them from merged pull requests
+        required: false
+        type: string
+        default: ""
+      ship-repository:
+        description: The ship repository to take actions from; empty finds it from the job's OIDC token
+        required: false
+        type: string
+        default: ""
+      ship-ref:
+        description: The ship commit or tag to take actions from; empty finds it from the job's OIDC token
+        required: false
+        type: string
+        default: ""
+    secrets:
+      RELEASE_TOKEN:
+        description: >-
+          Token (Contents: write) that pushes the release commit and tag and creates the
+          release: for a branch protected against the workflow's own token, and so that
+          publishing the release starts the caller's on-release workflows; empty uses the
+          workflow's own token
+        required: false
+      MACOS_CERTIFICATE_P12:
+        description: Developer ID Application certificate and key, a base64 .p12
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        description: The password the .p12 files were exported with
+        required: false
+      MACOS_INSTALLER_CERTIFICATE_P12:
+        description: Developer ID Installer certificate and key, a base64 .p12
+        required: false
+      APPLE_TEAM_ID:
+        description: Apple team ID that the identities must belong to
+        required: false
+      APP_STORE_CONNECT_KEY_ID:
+        description: App Store Connect API key ID, for notarization
+        required: false
+      APP_STORE_CONNECT_ISSUER_ID:
+        description: App Store Connect issuer ID
+        required: false
+      APP_STORE_CONNECT_KEY_P8:
+        description: App Store Connect API key, a base64 .p8
+        required: false
+      WINDOWS_SIGNING_SECRETS:
+        description: >-
+          What the windows-sign command needs, as NAME=value lines or a JSON object; each
+          becomes an environment variable of that command only
+        required: false
+    outputs:
+      version:
+        description: The version released
+        value: ${{ jobs.version.outputs.version }}
+      tag:
+        description: The release tag
+        value: ${{ jobs.version.outputs.tag }}
+      published:
+        description: true when a release was created or updated, false for a dry run
+        value: ${{ jobs.release.outputs.published }}
+      draft:
+        description: true when the release was left as a draft for a person to publish
+        value: ${{ jobs.release.outputs.draft }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      mode: ${{ steps.version.outputs.mode }}
+      sha: ${{ steps.version.outputs.sha }}
+      patch: ${{ steps.version.outputs.patch }}
+      replacing: ${{ steps.version.outputs.replacing }}
+      ship-repository: ${{ steps.ship.outputs.repository }}
+      ship-ref: ${{ steps.ship.outputs.ref }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Where this workflow came from, so its actions come from the same commit.
+      - name: Find ship
+        id: ship
+        env:
+          SHIP_REPOSITORY: ${{ inputs.ship-repository }}
+          SHIP_REF: ${{ inputs.ship-ref }}
+        run: |
+          if [[ -n "$SHIP_REPOSITORY" && -n "$SHIP_REF" ]]; then
+            repository="$SHIP_REPOSITORY" ref="$SHIP_REF"
+          elif [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            token="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ship" | jq -r .value)"
+            payload="$(cut -d. -f2 <<<"$token" | tr '_-' '/+')"
+            while (( ${#payload} % 4 )); do payload+="="; done
+            claims="$(base64 --decode <<<"$payload")"
+            workflow_ref="$(jq -r .job_workflow_ref <<<"$claims")"
+            repository="${workflow_ref%%/.github/workflows/*}"
+            ref="$(jq -r .job_workflow_sha <<<"$claims")"
+          else
+            echo "::error::Grant this workflow id-token: write, or set ship-repository and ship-ref. Pull requests from forks get no OIDC token, so a workflow they run must set both."
+            exit 1
+          fi
+          echo "repository=$repository" >>"$GITHUB_OUTPUT"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+          echo "Using ship from $repository at $ref."
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ steps.ship.outputs.repository }}
+          ref: ${{ steps.ship.outputs.ref }}
+          path: .ship
+      - name: Keep ship's checkout out of git status
+        run: echo .ship >>.git/info/exclude
+      - id: version
+        uses: ./.ship/actions/version
+        with:
+          files: ${{ inputs.version-files }}
+          bump: ${{ inputs.bump }}
+          version: ${{ inputs.version }}
+          tag-prefix: ${{ inputs.tag-prefix }}
+          dry-run: ${{ inputs.dry-run }}
+          replace: ${{ inputs.replace }}
+          release-branches: ${{ inputs.release-branches }}
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: version
+    if: inputs.build-matrix != '' && inputs.build-matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.build-matrix || '[]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout || 60 }}
+    env:
+      SHIP_VERSION: ${{ needs.version.outputs.version }}
+      SHIP_TAG: ${{ needs.version.outputs.tag }}
+      SHIP_PLATFORM: ${{ matrix.name }}
+      SHIP_OUTPUT_DIR: ${{ inputs.output-dir }}
+      SHIP_DRY_RUN: ${{ inputs.dry-run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ needs.version.outputs.ship-repository }}
+          ref: ${{ needs.version.outputs.ship-ref }}
+          path: .ship
+      - name: Keep ship's checkout out of git status
+        run: echo .ship >>.git/info/exclude
+      # Through the index, so the files get the checkout's own line endings on Windows.
+      - name: Set the version
+        if: needs.version.outputs.patch != ''
+        env:
+          PATCH: ${{ needs.version.outputs.patch }}
+        run: |
+          base64 --decode <<<"$PATCH" | git apply --cached
+          git checkout -- .
+          git reset -q
+          echo "Version $SHIP_VERSION in:"
+          git status --short
+
+      # The entry's env, for scripts that expect their own names. It's set again once the
+      # signing identities are in, for values that refer to them.
+      - name: Build environment
+        if: matrix.env
+        uses: ./.ship/actions/set-env
+        with:
+          env: ${{ toJSON(matrix.env) }}
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.cache-paths
+        with:
+          path: ${{ matrix.cache-paths }}
+          key: ship-${{ matrix.name }}-${{ hashFiles(matrix.cache-key-files || '.ship-no-cache-key') }}
+          restore-keys: ship-${{ matrix.name }}-
+      # Lists may be JSON arrays or strings; join takes either.
+      - name: Tools
+        uses: ./.ship/actions/setup-tools
+        with:
+          rust: ${{ matrix.rust }}
+          rust-targets: ${{ join(matrix.rust-targets || '', ' ') }}
+          rust-components: ${{ join(matrix.rust-components || '', ' ') }}
+          rust-cache: ${{ matrix.rust-cache }}
+          rust-cache-key: ${{ matrix.rust-cache-key || format('ship-{0}', matrix.name) }}
+          rust-cache-workspaces: ${{ join(matrix.rust-cache-workspaces || '', fromJSON('"\n"')) }}
+          rust-cache-directories: ${{ join(matrix.rust-cache-directories || '', fromJSON('"\n"')) }}
+          rust-cache-save: ${{ matrix.rust-cache-save }}
+          cargo-tools: ${{ join(matrix.cargo-tools || '', ' ') }}
+          node: ${{ matrix.node }}
+          pnpm: ${{ matrix.pnpm }}
+          node-dir: ${{ matrix.node-dir || '.' }}
+          node-install: ${{ matrix.node-install }}
+          python: ${{ matrix.python }}
+          pip-packages: ${{ join(matrix.pip-packages || '', ' ') }}
+          dotnet: ${{ matrix.dotnet }}
+          wix: ${{ matrix.wix }}
+          wix-extensions: ${{ join(matrix.wix-extensions || '', ' ') }}
+          nsis: ${{ matrix.nsis-version }}
+          apt-packages: ${{ join(matrix.apt-packages || '', ' ') }}
+          brew-packages: ${{ join(matrix.brew-packages || '', ' ') }}
+          choco-packages: ${{ join(matrix.choco-packages || '', ' ') }}
+
+      - name: Setup
+        if: matrix.setup && matrix.shell != 'pwsh'
+        env:
+          COMMAND: ${{ matrix.setup }}
+        run: bash -euo pipefail -c "$COMMAND"
+      - name: Setup (PowerShell)
+        if: matrix.setup && matrix.shell == 'pwsh'
+        shell: pwsh
+        env:
+          COMMAND: ${{ matrix.setup }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-Expression $env:COMMAND
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # The signing identities and the notary key go on disk only now, after every tool is
+      # installed, and come off again at the end of the job.
+      - name: Signing identities
+        id: signing
+        if: runner.os == 'macOS' && inputs.macos-sign && (matrix.macos-signing || (matrix.app && format('{0}', matrix.macos-signing) != 'false'))
+        uses: ./.ship/actions/macos-signing
+        with:
+          certificate-p12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          installer-certificate-p12: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_P12 }}
+          team-id: ${{ secrets.APPLE_TEAM_ID }}
+          notary-key-id: ${{ inputs.macos-notarize && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          notary-issuer-id: ${{ inputs.macos-notarize && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          notary-key-p8: ${{ inputs.macos-notarize && secrets.APP_STORE_CONNECT_KEY_P8 || '' }}
+          require: ${{ !inputs.dry-run && inputs.macos-require || '' }}
+
+      # What the signing step made available, for build commands that sign on their own;
+      # each is empty when that kind of signing isn't available.
+      - name: Signing environment
+        if: steps.signing.conclusion == 'success'
+        env:
+          KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          SIGN_IDENTITY: ${{ steps.signing.outputs.sign-identity }}
+          INSTALLER_IDENTITY: ${{ steps.signing.outputs.installer-identity }}
+          NOTARY_KEY_PATH: ${{ steps.signing.outputs.notarization == 'yes' && steps.signing.outputs.notary-key-path || '' }}
+          NOTARY_KEY_ID: ${{ steps.signing.outputs.notarization == 'yes' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          NOTARY_ISSUER_ID: ${{ steps.signing.outputs.notarization == 'yes' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          {
+            echo "SHIP_KEYCHAIN=$KEYCHAIN"
+            echo "SHIP_SIGN_IDENTITY=$SIGN_IDENTITY"
+            echo "SHIP_INSTALLER_IDENTITY=$INSTALLER_IDENTITY"
+            echo "SHIP_NOTARY_KEY_PATH=$NOTARY_KEY_PATH"
+            echo "SHIP_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "SHIP_NOTARY_ISSUER_ID=$NOTARY_ISSUER_ID"
+            echo "SHIP_TEAM_ID=$TEAM_ID"
+          } >>"$GITHUB_ENV"
+
+      # SHIP_NOTARY_KEY_P8, the API key itself in base64, is here only to be referenced, for
+      # scripts that decode it.
+      - name: Build environment, with signing
+        if: matrix.env && steps.signing.conclusion == 'success'
+        uses: ./.ship/actions/set-env
+        env:
+          SHIP_NOTARY_KEY_P8: ${{ steps.signing.outputs.notarization == 'yes' && secrets.APP_STORE_CONNECT_KEY_P8 || '' }}
+        with:
+          env: ${{ toJSON(matrix.env) }}
+
+      # The project's own step: it compiles the program, and may leave release files in
+      # SHIP_OUTPUT_DIR itself. The packaging steps below take it from there.
+      - name: Build
+        if: matrix.shell != 'pwsh'
+        env:
+          COMMAND: ${{ matrix.build }}
+        run: |
+          mkdir -p "$SHIP_OUTPUT_DIR"
+          bash -euo pipefail -c "$COMMAND"
+      - name: Build (PowerShell)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        env:
+          COMMAND: ${{ matrix.build }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force $env:SHIP_OUTPUT_DIR | Out-Null
+          Invoke-Expression $env:COMMAND
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # macOS: sign the app, notarize and staple it before it goes into a disk image or an
+      # installer, so the copy each holds opens offline; then package, sign, and notarize.
+      - name: Sign the app
+        id: app
+        if: runner.os == 'macOS' && matrix.app
+        uses: ./.ship/actions/macos-sign
+        with:
+          app: ${{ matrix.app }}
+          identity: ${{ steps.signing.outputs.sign-identity }}
+          keychain: ${{ steps.signing.outputs.keychain }}
+          entitlements: ${{ matrix.entitlements }}
+          nested-entitlements: ${{ matrix.nested-entitlements }}
+          architectures: ${{ join(matrix.architectures || '', ' ') }}
+      - name: Notarize the app
+        if: steps.app.outputs.signing == 'developer-id' && steps.signing.outputs.notarization == 'yes'
+        uses: ./.ship/actions/notarize
+        with:
+          files: ${{ steps.app.outputs.app }}
+          key-path: ${{ steps.signing.outputs.notary-key-path }}
+          key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      - name: Disk image
+        id: dmg
+        if: runner.os == 'macOS' && matrix.dmg
+        uses: ./.ship/actions/package-dmg
+        with:
+          app: ${{ matrix.dmg.app || matrix.app }}
+          output: ${{ matrix.dmg.output || '{app}-{version}-macos-{arch}.dmg' }}
+          volume-name: ${{ matrix.dmg.volume-name }}
+          settings: ${{ matrix.dmg.settings }}
+          background: ${{ matrix.dmg.background }}
+          icon: ${{ matrix.dmg.icon }}
+          window-size: ${{ matrix.dmg.window-size || '640x360' }}
+          icon-size: ${{ matrix.dmg.icon-size || '128' }}
+          text-size: ${{ matrix.dmg.text-size || '13' }}
+          app-position: ${{ join(matrix.dmg.app-position || '', ',') }}
+          applications-position: ${{ join(matrix.dmg.applications-position || '', ',') }}
+          hide-extension: ${{ matrix.dmg.hide-extension || 'false' }}
+          format: ${{ matrix.dmg.format || 'UDZO' }}
+          filesystem: ${{ matrix.dmg.filesystem || 'HFS+' }}
+          defines: ${{ matrix.dmg.defines && toJSON(matrix.dmg.defines) || '' }}
+          identity: ${{ steps.signing.outputs.sign-identity }}
+          keychain: ${{ steps.signing.outputs.keychain }}
+      - name: Installer package
+        id: pkg
+        if: runner.os == 'macOS' && matrix.pkg
+        uses: ./.ship/actions/package-pkg
+        with:
+          app: ${{ matrix.pkg.app || matrix.app }}
+          identifier: ${{ matrix.pkg.identifier }}
+          output: ${{ matrix.pkg.output || '{app}-{version}-macos-{arch}.pkg' }}
+          install-location: ${{ matrix.pkg.install-location || '/Applications' }}
+          component-plist: ${{ matrix.pkg.component-plist }}
+          relocatable: ${{ matrix.pkg.relocatable || 'false' }}
+          scripts: ${{ matrix.pkg.scripts }}
+          distribution: ${{ matrix.pkg.distribution }}
+          resources: ${{ matrix.pkg.resources }}
+          title: ${{ matrix.pkg.title }}
+          min-os: ${{ matrix.pkg.min-os }}
+          host-architectures: ${{ matrix.pkg.host-architectures }}
+          background: ${{ matrix.pkg.background }}
+          background-dark: ${{ matrix.pkg.background-dark }}
+          welcome: ${{ matrix.pkg.welcome }}
+          license: ${{ matrix.pkg.license }}
+          conclusion: ${{ matrix.pkg.conclusion }}
+          identity: ${{ steps.signing.outputs.installer-identity }}
+          keychain: ${{ steps.signing.outputs.keychain }}
+
+      # Windows: the signing hook for the programs, then the installers, then the hook again.
+      - name: Sign the programs
+        if: runner.os == 'Windows' && matrix.windows-sign.command && matrix.windows-sign.files
+        uses: ./.ship/actions/sign-windows
+        with:
+          secrets: ${{ secrets.WINDOWS_SIGNING_SECRETS }}
+          secret-names: ${{ join(matrix.windows-sign.secrets || '', ' ') }}
+          command: ${{ matrix.windows-sign.command }}
+          files: ${{ join(matrix.windows-sign.files, fromJSON('"\n"')) }}
+      - name: Windows Installer package
+        id: msi
+        if: runner.os == 'Windows' && matrix.msi
+        uses: ./.ship/actions/package-msi
+        with:
+          source: ${{ matrix.msi.source }}
+          output: ${{ matrix.msi.output || '{name}-{version}-windows-{arch}.msi' }}
+          arch: ${{ matrix.msi.arch || matrix.arch }}
+          extensions: ${{ join(matrix.msi.extensions || '', ' ') }}
+          defines: ${{ matrix.msi.defines && toJSON(matrix.msi.defines) || '' }}
+          wix: ${{ matrix.msi.wix || '5.0.2' }}
+      - name: Setup program
+        id: nsis
+        if: runner.os == 'Windows' && matrix.nsis
+        uses: ./.ship/actions/package-nsis
+        with:
+          script: ${{ matrix.nsis.script }}
+          output: ${{ matrix.nsis.output || '{name}-{version}-windows-{arch}-setup.exe' }}
+          arch: ${{ matrix.nsis.arch || matrix.arch }}
+          defines: ${{ matrix.nsis.defines && toJSON(matrix.nsis.defines) || '' }}
+      - name: Sign the installers
+        if: runner.os == 'Windows' && matrix.windows-sign.command && (steps.msi.outputs.path || steps.nsis.outputs.path)
+        uses: ./.ship/actions/sign-windows
+        with:
+          secrets: ${{ secrets.WINDOWS_SIGNING_SECRETS }}
+          secret-names: ${{ join(matrix.windows-sign.secrets || '', ' ') }}
+          command: ${{ matrix.windows-sign.command }}
+          files: |
+            ${{ steps.msi.outputs.path }}
+            ${{ steps.nsis.outputs.path }}
+
+      - name: Linux packages
+        if: runner.os == 'Linux' && matrix.linux
+        uses: ./.ship/actions/package-linux
+        with:
+          config: ${{ matrix.linux.config }}
+          formats: ${{ join(matrix.linux.formats || 'deb rpm tar.gz', ' ') }}
+          deb-name: ${{ matrix.linux.deb-name || '{name}_{version}_{debarch}.deb' }}
+          rpm-name: ${{ matrix.linux.rpm-name }}
+          tarball-name: ${{ matrix.linux.tarball-name || '{name}-{version}-linux-{machine}.tar.gz' }}
+          env: ${{ matrix.linux.env && toJSON(matrix.linux.env) || '' }}
+
+      - name: Archive
+        if: matrix.archive
+        uses: ./.ship/actions/package-archive
+        with:
+          output: ${{ matrix.archive.output }}
+          files: ${{ join(matrix.archive.files, fromJSON('"\n"')) }}
+          top-folder: ${{ format('{0}', matrix.archive.top-folder) != 'false' }}
+
+      - name: Notarize the packages
+        if: >-
+          steps.signing.outputs.notarization == 'yes' &&
+          (steps.dmg.outputs.signing == 'developer-id' || steps.pkg.outputs.signing == 'developer-id' || matrix.notarize)
+        uses: ./.ship/actions/notarize
+        with:
+          files: |
+            ${{ steps.dmg.outputs.signing == 'developer-id' && steps.dmg.outputs.path || '' }}
+            ${{ steps.pkg.outputs.signing == 'developer-id' && steps.pkg.outputs.path || '' }}
+            ${{ join(matrix.notarize || '', fromJSON('"\n"')) }}
+          key-path: ${{ steps.signing.outputs.notary-key-path }}
+          key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
+      # As soon as nothing needs them, even when a step failed.
+      - name: Remove signing identities
+        if: always() && steps.signing.conclusion != 'skipped' && runner.os == 'macOS'
+        uses: ./.ship/actions/macos-signing-cleanup
+
+      - name: Summary
+        if: steps.signing.conclusion == 'success' || steps.app.conclusion == 'success' || matrix.summary
+        env:
+          SIGNED: ${{ steps.signing.conclusion == 'success' }}
+          APP_SIGNING: ${{ steps.app.outputs.signing || '' }}
+          SIGNING: ${{ steps.signing.outputs.signing || 'none' }}
+          INSTALLER_SIGNING: ${{ steps.signing.outputs.installer-signing || 'none' }}
+          NOTARIZATION: ${{ steps.signing.outputs.notarization || 'no' }}
+          NOTE: ${{ matrix.summary }}
+        run: |
+          {
+            if [[ "$SIGNED" == true || -n "$APP_SIGNING" ]]; then
+              echo "**${SHIP_PLATFORM}:** application signing: ${APP_SIGNING:-$SIGNING}; installer signing: $INSTALLER_SIGNING; notarization: $NOTARIZATION."
+              if [[ "$SIGNING" == none ]]; then
+                echo "Without a Developer ID signature, macOS blocks the app until the user allows it in System Settings → Privacy & Security."
+              elif [[ "$NOTARIZATION" != yes ]]; then
+                echo "Signed but **not notarized**, so Gatekeeper still blocks it."
+              fi
+            fi
+            [[ -z "$NOTE" ]] || echo "**${SHIP_PLATFORM}:** $NOTE"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.artifact-prefix }}${{ matrix.name }}
+          path: ${{ inputs.output-dir }}/*
+          if-no-files-found: error
+
+
+  release:
+    name: Release
+    needs: [version, build]
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      published: ${{ steps.mode.outputs.publish }}
+      draft: ${{ inputs.draft }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      SHA: ${{ needs.version.outputs.sha }}
+      MODE: ${{ needs.version.outputs.mode }}
+      REPLACING: ${{ needs.version.outputs.replacing }}
+    steps:
+      - id: mode
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          APP: ${{ inputs.app-name }}
+          TITLE_TEMPLATE: ${{ inputs.release-title }}
+          MESSAGE_TEMPLATE: ${{ inputs.commit-message }}
+        run: |
+          publish=true
+          [[ "$DRY_RUN" == true ]] && publish=false
+          title="${TITLE_TEMPLATE//\{app\}/$APP}"
+          message="${MESSAGE_TEMPLATE//\{app\}/$APP}"
+          {
+            echo "publish=$publish"
+            echo "title=${title//\{version\}/$VERSION}"
+            echo "message=${message//\{version\}/$VERSION}"
+          } >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          path: source
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ needs.version.outputs.ship-repository }}
+          ref: ${{ needs.version.outputs.ship-ref }}
+          path: .ship
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ${{ inputs.artifact-prefix }}*
+          merge-multiple: true
+          path: release
+      - name: Extra files
+        if: inputs.extra-files != ''
+        env:
+          FILES: ${{ inputs.extra-files }}
+        run: |
+          mkdir -p release
+          while IFS= read -r file; do
+            [[ -n "${file// /}" ]] || continue
+            [[ -f "source/$file" ]] || { echo "::error::There's no $file in the repository."; exit 1; }
+            name="$(basename "$file")"
+            [[ ! -e "release/$name" ]] || { echo "::error::Two release files are named $name."; exit 1; }
+            cp "source/$file" "release/$name"
+          done <<<"$FILES"
+      - name: Expected files
+        if: inputs.expected-files != ''
+        uses: ./.ship/actions/check-files
+        with:
+          directory: release
+          expected: ${{ inputs.expected-files }}
+          version: ${{ needs.version.outputs.version }}
+          strict: ${{ inputs.strict-files }}
+      - uses: ./.ship/actions/checksums
+        with:
+          directory: release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: checksums
+          path: release/SHA256SUMS
+
+      # Every build passed: commit the version files and tag the commit, pushing both at once
+      # so neither lands without the other. A dry run makes them here and pushes nothing.
+      # A rerun after the push finds the tag and checks it's this run's. A replacement moves the
+      # existing tag here, and only now, so a failed build leaves the earlier release as it was.
+      - name: Commit and tag
+        if: needs.version.outputs.mode == 'next'
+        working-directory: source
+        env:
+          PATCH: ${{ needs.version.outputs.patch }}
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          TITLE: ${{ steps.mode.outputs.title }}
+          MESSAGE: ${{ steps.mode.outputs.message }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [[ "$PUBLISH" == true ]] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            git fetch --quiet --depth 2 origin "refs/tags/$TAG:refs/tags/$TAG"
+            commit="$(git rev-parse "$TAG^{commit}")"
+            parent="$(git rev-parse --verify --quiet "$commit^" || true)"
+            if [[ "$commit" == "$SHA" || "$parent" == "$SHA" ]]; then
+              echo "The tag $TAG is already pushed, from an earlier attempt of this run."
+              exit 0
+            fi
+            if [[ "$REPLACING" != true ]]; then
+              echo "::error::The tag $TAG already exists on another commit."
+              exit 1
+            fi
+            echo "Replacing the tag $TAG, which was on $commit."
+          fi
+          if [[ -n "$PATCH" ]]; then
+            base64 --decode <<<"$PATCH" | git apply --cached
+            git commit --quiet -m "$MESSAGE"
+          fi
+          # A replacement fetched the earlier tag above; -f moves it here.
+          force=()
+          [[ "$REPLACING" == true ]] && force=(-f)
+          git tag -a "${force[@]}" "$TAG" -m "$TITLE"
+          git --no-pager show --stat --format='%H%n%an <%ae>%n%n%B' HEAD
+          if [[ "$PUBLISH" != true ]]; then
+            echo "Dry run: made the commit and the tag $TAG here, and pushed nothing."
+            exit 0
+          fi
+          tag_ref="refs/tags/$TAG"
+          [[ "$REPLACING" == true ]] && tag_ref="+$tag_ref"
+          if ! git push --atomic origin "HEAD:refs/heads/$BRANCH" "$tag_ref"; then
+            echo "::error::Couldn't push the release commit and $TAG to $BRANCH. If $BRANCH moved during the run, run the release again. If it's protected, let GitHub Actions bypass the rule or set the RELEASE_TOKEN secret."
+            exit 1
+          fi
+
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        if: steps.mode.outputs.publish == 'true' && inputs.attest
+        with:
+          subject-path: release/*
+      # With RELEASE_TOKEN the release is the token owner's, so publishing it (now, or later by
+      # hand from a draft) starts the caller's on-release workflows, such as Homebrew. Events
+      # made with the workflow's own token start no workflows.
+      - name: Release
+        if: steps.mode.outputs.publish == 'true'
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_NAME: ${{ steps.mode.outputs.title }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          NOTES_FILE: ${{ inputs.notes-file }}
+        run: |
+          notes=""
+          if [[ "$REPLACING" == true ]] && [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then
+            # Replacing a published release: keep its notes for the new one, then take it down,
+            # so the new build arrives as a release of its own, and publishing it runs the
+            # on-release workflows (such as Homebrew) again.
+            notes="$RUNNER_TEMP/notes.md"
+            gh release view "$TAG" --json body --jq .body >"$notes"
+            gh release delete "$TAG" --yes
+            echo "Took down the earlier $TAG release; its notes carry over."
+          elif gh release view "$TAG" >/dev/null 2>&1; then
+            # A rerun: refresh the files on the release made last time.
+            gh release upload "$TAG" --clobber -- *
+            exit 0
+          fi
+          args=(--verify-tag --title "$RELEASE_NAME")
+          [[ "$DRAFT" == true ]] && args+=(--draft)
+          [[ "$PRERELEASE" == true ]] && args+=(--prerelease)
+          if [[ -n "$NOTES_FILE" ]]; then
+            args+=(--notes-file "../source/$NOTES_FILE")
+          elif [[ -s "$notes" ]]; then
+            args+=(--notes-file "$notes")
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$TAG" "${args[@]}" -- *
+      - name: Summary
+        env:
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          DRAFT: ${{ inputs.draft }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+        run: |
+          if [[ "$PUBLISH" != true ]]; then
+            echo "Dry run of $VERSION: the packages and SHA256SUMS are this run's artifacts. Nothing was pushed or released." >>"$GITHUB_STEP_SUMMARY"
+          elif [[ "$DRAFT" == true ]]; then
+            echo "Drafted the release $TAG. Check it, then publish it on the Releases page." >>"$GITHUB_STEP_SUMMARY"
+            if [[ "$REPLACING" == true ]]; then
+              echo "It replaces the earlier $TAG. Machines that installed that build don't see this one as an update: reinstall there (brew reinstall, dnf reinstall, or the installer again)." >>"$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "Released $TAG." >>"$GITHUB_STEP_SUMMARY"
+            if [[ "$HAS_RELEASE_TOKEN" != true ]]; then
+              echo "::warning title=On-release workflows didn't start::$TAG was published with the workflow's own token, which starts no other workflows, so on-release workflows (such as Homebrew) didn't run. Set RELEASE_TOKEN, call them from the caller after this workflow, or run them by hand."
+            fi
+          fi

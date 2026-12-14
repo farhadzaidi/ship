@@ -1,0 +1,135 @@
+name: Package a macOS installer
+description: >-
+  Builds an installer package that puts an app in a fixed folder (/Applications by
+  default) with pkgbuild and productbuild: from the project's own Distribution.xml,
+  component list, scripts, and resources, or from a product definition made from inputs
+  (title, minimum macOS, backgrounds, welcome and conclusion pages). Signs it when given a
+  Developer ID Installer identity. Notarize it afterwards with ship's notarize action.
+inputs:
+  app:
+    description: The .app bundle, signed (and notarized and stapled, so it opens offline)
+    required: true
+  identifier:
+    description: The package identifier, such as com.example.app.pkg; the install receipt is named by it
+    required: true
+  output:
+    description: The package's file name; {app}, {version}, and {arch} (universal, arm64, x86_64) are replaced
+    required: false
+    default: "{app}-{version}-macos-{arch}.pkg"
+  output-dir:
+    description: Folder to write it in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+  install-location:
+    description: Where the app is installed
+    required: false
+    default: /Applications
+  component-plist:
+    description: The project's pkgbuild component property list; empty uses pkgbuild's analysis, made not relocatable and not version-checked
+    required: false
+    default: ""
+  relocatable:
+    description: With no component-plist, let Installer update a copy of the app found elsewhere instead
+    required: false
+    default: "false"
+  scripts:
+    description: Folder with preinstall and postinstall scripts
+    required: false
+    default: ""
+  distribution:
+    description: >-
+      The project's own Distribution.xml, in which @PACKAGE_ID@, @VERSION@,
+      @MINIMUM_SYSTEM_VERSION@, @HOST_ARCHITECTURES@, @COMPONENT@ (the component package's
+      file name), @TITLE@, and @INSTALL_LOCATION@ are filled. Empty makes one from the
+      inputs below.
+    required: false
+    default: ""
+  resources:
+    description: Folder of resources (backgrounds, pages) the installer shows; with no distribution, these are added to the generated ones
+    required: false
+    default: ""
+  title:
+    description: The installer's title; empty uses the app's name
+    required: false
+    default: ""
+  min-os:
+    description: The oldest macOS it installs on; empty uses the app's LSMinimumSystemVersion
+    required: false
+    default: ""
+  host-architectures:
+    description: hostArchitectures, such as arm64,x86_64; empty uses the app's
+    required: false
+    default: ""
+  background:
+    description: Background image, shown at the bottom left (a .tiff with 1x and 2x is sharpest)
+    required: false
+    default: ""
+  background-dark:
+    description: Background image for dark mode
+    required: false
+    default: ""
+  welcome:
+    description: Welcome page (.txt, .rtf, or .html)
+    required: false
+    default: ""
+  license:
+    description: License page to agree to (.txt, .rtf, or .html)
+    required: false
+    default: ""
+  conclusion:
+    description: Conclusion page (.txt, .rtf, or .html)
+    required: false
+    default: ""
+  identity:
+    description: Developer ID Installer identity, by name (macos-signing's installer-identity); empty leaves it unsigned
+    required: false
+    default: ""
+  keychain:
+    description: Keychain holding the identity
+    required: false
+    default: ""
+outputs:
+  path:
+    description: The package's path
+    value: ${{ steps.pkg.outputs.path }}
+  name:
+    description: The package's file name
+    value: ${{ steps.pkg.outputs.name }}
+  signing:
+    description: developer-id or unsigned
+    value: ${{ steps.pkg.outputs.signing }}
+runs:
+  using: composite
+  steps:
+    - id: pkg
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        IDENTIFIER: ${{ inputs.identifier }}
+        OUTPUT: ${{ inputs.output }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+        INSTALL_LOCATION: ${{ inputs.install-location }}
+        COMPONENT_PLIST: ${{ inputs.component-plist }}
+        RELOCATABLE: ${{ inputs.relocatable }}
+        SCRIPTS: ${{ inputs.scripts }}
+        DISTRIBUTION: ${{ inputs.distribution }}
+        RESOURCES: ${{ inputs.resources }}
+        TITLE: ${{ inputs.title }}
+        MIN_OS: ${{ inputs.min-os }}
+        HOST_ARCHITECTURES: ${{ inputs.host-architectures }}
+        BACKGROUND: ${{ inputs.background }}
+        BACKGROUND_DARK: ${{ inputs.background-dark }}
+        WELCOME: ${{ inputs.welcome }}
+        LICENSE: ${{ inputs.license }}
+        CONCLUSION: ${{ inputs.conclusion }}
+        IDENTITY: ${{ inputs.identity }}
+        KEYCHAIN: ${{ inputs.keychain }}
+      run: |
+        export VERSION="${VERSION:-${SHIP_VERSION:-}}"
+        export OUTPUT_DIR="${OUTPUT_DIR:-${SHIP_OUTPUT_DIR:-dist/release}}"
+        bash "$GITHUB_ACTION_PATH/pkg.sh"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name={{APP_NAME}}
+Comment={{SHORT_DESCRIPTION}}
+Exec={{APP_COMMAND}}
+Icon={{APP_ID}}
+Terminal=false
+Categories={{CATEGORIES}};
+Keywords={{KEYWORDS}};

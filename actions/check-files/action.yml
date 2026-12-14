@@ -1,0 +1,29 @@
+name: Check the release files
+description: >-
+  Checks a folder holds every expected release file, and, when strict, nothing else.
+  Each expected line is a file name or a shell pattern; {version} stands for the version.
+inputs:
+  directory:
+    description: The folder holding the release files
+    required: true
+  expected:
+    description: Expected file names or shell patterns, one per line; {version} is replaced
+    required: true
+  version:
+    description: The version that {version} stands for
+    required: false
+    default: ""
+  strict:
+    description: Fail on any file that no expected line matches
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+        EXPECTED: ${{ inputs.expected }}
+        VERSION: ${{ inputs.version }}
+        STRICT: ${{ inputs.strict }}
+      run: bash "$GITHUB_ACTION_PATH/check-files.sh"

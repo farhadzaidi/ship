@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Branding and a minimal dialog set for a WiX 5 package. Copy the Fragment's contents into
+  the project's Package element. ship's package-msi (the release matrix's msi field) builds
+  it with msi.extensions ["WixToolset.UI.wixext"], defines Version and Arch, and passes
+  msi.defines, such as {"BinDir": "${GITHUB_WORKSPACE}\target\release"}.
+
+  The dialogs: WixUI_Minimal, one page with the license and an Install button, then progress
+  and a finish page. It needs the license as RTF. If the project has no license to show, use
+  no UI at all (drop the WixUI element), and Windows shows only a progress bar.
+
+  Bitmaps (24-bit BMP):
+    banner.bmp  493x58,  across the top of inner pages; keep the left two thirds plain, the
+                         title is drawn there
+    dialog.bmp  493x312, behind the first and last pages; the left 164 pixels show, the rest
+                         sits under the text
+  The icon is the app's .ico, shown in Settings > Apps.
+
+  Fill {{APP_NAME}}, {{HOMEPAGE}}, and the paths. Untested template: build it in a dry run.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Fragment>
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\license.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="packaging\windows\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="packaging\windows\dialog.bmp" />
+
+    <Icon Id="AppIcon" SourceFile="assets\icon\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="{{HOMEPAGE}}" />
+    <Property Id="ARPHELPLINK" Value="{{HOMEPAGE}}/issues" />
+    <!-- One way to change the app: install another version. -->
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+  </Fragment>
+</Wix>

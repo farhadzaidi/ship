@@ -1,0 +1,86 @@
+name: Release version
+description: >-
+  Works out the version to release and writes it into the project's version files in this
+  checkout. On a tag, the version is the tag's and the files must hold it. Otherwise it's
+  the exact version given, or the current one bumped (patch, minor, major, or none). A real
+  release also needs an allowed branch and a tag that doesn't exist yet, unless it replaces
+  one. Outputs the change
+  as a patch for other jobs to apply. Needs python3, which every GitHub runner has.
+inputs:
+  files:
+    description: >-
+      Version files, one "<path> [<kind>]" per line; the first is the source of truth. Kinds:
+      cargo, cargo-lock, toml:<table>.<key>, json:<field>, plist[:<Key>], regex:<pattern>;
+      without one it follows from the file name. Empty takes the version from the newest tag.
+    required: false
+    default: ""
+  bump:
+    description: patch, minor, major, or none
+    required: false
+    default: none
+  version:
+    description: An exact version, such as 1.0.0, which overrides bump
+    required: false
+    default: ""
+  tag-prefix:
+    description: What comes before the version in a release tag
+    required: false
+    default: v
+  dry-run:
+    description: Whether this run is a dry run, which may run anywhere and on a released version
+    required: false
+    default: "false"
+  replace:
+    description: >-
+      Whether a real release may take over an existing tag, re-releasing a version nobody uses
+      yet. Machines that installed the earlier build don't see the new one as an update.
+    required: false
+    default: "false"
+  release-branches:
+    description: Branches besides the default branch a release may run on, as shell patterns, one per line
+    required: false
+    default: ""
+  default-branch:
+    description: The repository's default branch
+    required: false
+    default: ${{ github.event.repository.default_branch }}
+outputs:
+  version:
+    description: The version to release, without the tag prefix
+    value: ${{ steps.version.outputs.version }}
+  tag:
+    description: The release tag for that version
+    value: ${{ steps.version.outputs.tag }}
+  previous:
+    description: The version the files held before
+    value: ${{ steps.version.outputs.previous }}
+  prerelease:
+    description: true when the version has a pre-release suffix, such as 1.2.0-rc.1
+    value: ${{ steps.version.outputs.prerelease }}
+  mode:
+    description: tag (released from a pushed tag) or next (released from a branch, committing and tagging)
+    value: ${{ steps.version.outputs.mode }}
+  sha:
+    description: The commit the version was worked out from, which every build checks out
+    value: ${{ steps.version.outputs.sha }}
+  patch:
+    description: The change to the version files, as a base64 git diff; empty when nothing changes
+    value: ${{ steps.version.outputs.patch }}
+  replacing:
+    description: true when the tag exists and this release replaces it
+    value: ${{ steps.version.outputs.replacing }}
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        BUMP: ${{ inputs.bump }}
+        VERSION: ${{ inputs.version }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        REPLACE: ${{ inputs.replace }}
+        RELEASE_BRANCHES: ${{ inputs.release-branches }}
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
+      run: bash "$GITHUB_ACTION_PATH/version.sh"

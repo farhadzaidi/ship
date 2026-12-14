@@ -1,0 +1,84 @@
+name: Package for Linux
+description: >-
+  Builds a .deb, an .rpm, and a .tar.gz for this machine's architecture from one nfpm
+  config (goreleaser/nfpm), the tarball holding the same files as the .deb under one top
+  folder. Downloads a pinned, checksum-verified nfpm when it isn't on PATH; no dpkg or
+  rpmbuild needed.
+inputs:
+  config:
+    description: The project's nfpm config, in which ${VERSION}, ${ARCH} (amd64, arm64), and ${MACHINE} (x86_64, aarch64) are set
+    required: true
+  formats:
+    description: Which to build, of deb, rpm, and tar.gz
+    required: false
+    default: deb rpm tar.gz
+  output-dir:
+    description: Folder to write them in; empty uses SHIP_OUTPUT_DIR, else dist/release
+    required: false
+    default: ""
+  version:
+    description: The version; empty uses SHIP_VERSION
+    required: false
+    default: ""
+  deb-name:
+    description: >-
+      The .deb's file name; {name}, {version}, {pkgversion} (a pre-release's suffix after a ~,
+      as inside the packages), {arch}, {machine}, {debarch}, and {rpmarch} are replaced
+    required: false
+    default: "{name}_{version}_{debarch}.deb"
+  rpm-name:
+    description: The .rpm's file name, with the same placeholders
+    required: false
+    default: "{name}-{version}-1.{rpmarch}.rpm"
+  tarball-name:
+    description: The tarball's file name, whose stem is also its top folder
+    required: false
+    default: "{name}-{version}-linux-{machine}.tar.gz"
+  env:
+    description: More variables for the config, as NAME=value lines or a JSON object; ${NAME} expands environment variables
+    required: false
+    default: ""
+outputs:
+  files:
+    description: The packages' paths, one per line
+    value: ${{ steps.linux.outputs.files }}
+runs:
+  using: composite
+  steps:
+    - id: nfpm
+      shell: bash
+      run: |
+        if command -v nfpm >/dev/null; then
+          echo "nfpm=$(command -v nfpm)" >>"$GITHUB_OUTPUT"
+          exit 0
+        fi
+        version=2.49.0
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64) asset=Linux_x86_64 sum=2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7 ;;
+          Linux-aarch64) asset=Linux_arm64 sum=d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c ;;
+          Darwin-arm64) asset=Darwin_arm64 sum=27728af45782962ab59a8ff13ae041c7d955fe51dd94ab7883d9c5966a233f5d ;;
+          *) echo "::error::No nfpm download for $(uname -s) $(uname -m); put nfpm on PATH first."; exit 1 ;;
+        esac
+        dir="$RUNNER_TEMP/ship-nfpm"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/nfpm.tar.gz" \
+          "https://github.com/goreleaser/nfpm/releases/download/v$version/nfpm_${version}_$asset.tar.gz"
+        echo "$sum  $dir/nfpm.tar.gz" | shasum -a 256 -c -
+        tar -xzf "$dir/nfpm.tar.gz" -C "$dir" nfpm
+        echo "nfpm=$dir/nfpm" >>"$GITHUB_OUTPUT"
+    - id: linux
+      shell: bash
+      env:
+        NFPM: ${{ steps.nfpm.outputs.nfpm }}
+        CONFIG: ${{ inputs.config }}
+        FORMATS: ${{ inputs.formats }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        VERSION: ${{ inputs.version }}
+        DEB_NAME: ${{ inputs.deb-name }}
+        RPM_NAME: ${{ inputs.rpm-name }}
+        TARBALL_NAME: ${{ inputs.tarball-name }}
+        ENV: ${{ inputs.env }}
+      run: |
+        export VERSION="${VERSION:-${SHIP_VERSION:-}}"
+        export OUTPUT_DIR="${OUTPUT_DIR:-${SHIP_OUTPUT_DIR:-dist/release}}"
+        bash "$GITHUB_ACTION_PATH/linux.sh"

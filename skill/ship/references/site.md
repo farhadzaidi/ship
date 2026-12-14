@@ -1,0 +1,82 @@
+# Phase 8: Download site (optional)
+
+Ask first: does the user want one? A domain or the free `owner.github.io/app` address? Brand
+colors, font, and what the hero should show.
+
+## Hosting: GitHub Pages
+
+Free, no domain needed. Turn it on once, set to deploy from Actions:
+
+```sh
+gh api -X POST repos/owner/app/pages -f build_type=workflow
+```
+
+The site lives in `site/`. The caller workflow (`$SHIP_ROOT/templates/workflows/pages.yml`)
+runs on pushes to the default branch that touch `site/**`, and on demand:
+
+```yaml
+jobs:
+  pages:
+    uses: {{SHIP_REPO}}/.github/workflows/pages.yml@{{SHIP_SHA}} # {{SHIP_VERSION}}
+    permissions: { contents: read, pages: write, id-token: write }
+    with:
+      path: site
+```
+
+The page finds the latest release by itself, so a release needs no site change.
+
+Once it's live, make it the app's address everywhere: the repository's website in its
+[About box](repo-files.md#the-repositorys-about-box), and `{{HOMEPAGE}}` in the Homebrew
+template, the Linux packages, and the Windows installer. Files filled in before the site
+existed still name the repository: search the packaging files and templates for its URL
+and switch each homepage before the next release. The README's install section leads
+with it too ([docs.md](docs.md#readme-for-users)).
+
+## Template
+
+`$SHIP_ROOT/templates/site/` is a starting point. Its placeholders are listed at the top of
+`index.html`. Layout:
+
+- **Header**: icon + name; links to Releases and source.
+- **Hero**: name, one-line tagline, the download card, and a themed visual on the other
+  side (replace the placeholder with something that shows what the app does; animated is
+  fine if it respects `prefers-reduced-motion` and pauses off screen).
+- **Download card**: tabs for macOS / Windows / Linux, preselected from the visitor's OS
+  (and architecture where the browser reveals it, such as Windows on Arm). Every tab
+  follows one pattern, so they read alike:
+  - **One main button** for the recommended file, with a line under its label saying what
+    it's for (`Universal · macOS 14+`), then a few secondary buttons for the other files.
+  - **Labelled command blocks** with copy buttons for what's specific to that platform
+    (Homebrew on macOS), and **at most one short note** (the Accessibility step, the
+    SmartScreen step for unsigned Windows builds).
+  - **Several equal formats, one button.** Where no file is the obvious one, as Linux's
+    .deb, .rpm, and .tar.gz, don't stack equal buttons: a small switch picks the kind, the
+    main button follows it, and a "Then install it" block gives the command for that file
+    (`sudo apt install ~/Downloads/<file>`), its name filled in from the release. Start the
+    switch from what the browser reveals (Fedora's and Ubuntu's Firefox name the
+    distribution), else the most common kind.
+  - **What every tab shares, shown once.** An install script that's the same everywhere
+    goes below the panels, set off by a rule ("Or install in one line"), with a small label
+    for the shell it's in; switching tabs changes only the command's spelling (PowerShell
+    on Windows), not the section.
+  - Commands keep one size and style throughout, and a long one scrolls sideways inside
+    its block; nothing pushes past the card.
+- **Minimal text.** A small features row at most. **No version number** on the page.
+- **Links** start at `releases/latest` and are replaced from the GitHub API
+  (`/repos/owner/app/releases/latest`), matching asset names by pattern. Any file not found,
+  or no network, keeps the releases-page link.
+- Self-hosted fonts (no third-party requests), light and dark themes from CSS variables.
+
+## Design process
+
+1. Draft a mockup from the template with the project's name, colors, and real file names,
+   in a scratch copy, not `site/`.
+2. **Look at it before showing it**: screenshot the download card in a headless browser
+   (Playwright's container works) for each tab, at desktop and phone widths, with the
+   GitHub API answered by a fake release so the file names and links fill in. Read the
+   screenshots, fix what's off, and only then open it for the user and collect feedback.
+3. Revise in rounds until the user approves. Small changes per round.
+4. Only then commit `site/` and the pages workflow; the user pushes.
+
+Check: tabs work by keyboard, copy buttons work, links resolve against a real release, the
+page works at phone width with no sideways scroll.

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centers such as KDE Discover and GNOME Software show for
+     the app once it's installed (name, developer, summary, screenshots, links). Save it as
+     packaging/linux/{{APP_ID}}.metainfo.xml; nfpm.yaml installs it to /usr/share/metainfo/.
+     The id matches the desktop entry's name. Check it with appstreamcli validate. Fill
+     {{APP_ID}}, {{SPDX_LICENSE}}, {{APP_NAME}}, {{SHORT_DESCRIPTION}}, {{DEVELOPER_ID}} (reverse
+     DNS, such as io.github.owner), {{DEVELOPER_NAME}}, {{APP_COMMAND}}, {{HOMEPAGE}},
+     {{OWNER}}, {{REPO}}, and {{CATEGORIES}}; write the description and the screenshots'
+     captions; drop the provides element for an app with no command. -->
+<component type="desktop-application">
+  <id>{{APP_ID}}</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>{{SPDX_LICENSE}}</project_license>
+
+  <name>{{APP_NAME}}</name>
+  <summary>{{SHORT_DESCRIPTION}}</summary>
+  <developer id="{{DEVELOPER_ID}}">
+    <name>{{DEVELOPER_NAME}}</name>
+  </developer>
+
+  <description>
+    <p>
+      What the app does, in a sentence or two.
+    </p>
+    <ul>
+      <li>One thing it can do</li>
+      <li>Another</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">{{APP_ID}}.desktop</launchable>
+  <provides>
+    <binary>{{APP_COMMAND}}</binary>
+  </provides>
+
+  <url type="homepage">{{HOMEPAGE}}</url>
+  <url type="bugtracker">https://github.com/{{OWNER}}/{{REPO}}/issues</url>
+  <url type="vcs-browser">https://github.com/{{OWNER}}/{{REPO}}</url>
+
+  <!-- The README's screenshots, by URL; the first is the one shown first. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>What this screenshot shows</caption>
+      <image>https://raw.githubusercontent.com/{{OWNER}}/{{REPO}}/main/assets/screenshots/main.png</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>{{CATEGORIES}}</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+</component>

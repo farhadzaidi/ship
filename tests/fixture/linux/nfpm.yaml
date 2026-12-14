@@ -1,0 +1,23 @@
+# The fixture's Linux packages, as a project keeps them: one nfpm config for the .deb and
+# the .rpm (and the tarball, which holds the .deb's files). package-linux sets VERSION and ARCH.
+name: ship-fixture
+version: ${VERSION}
+arch: ${ARCH}
+maintainer: ship <ship@example.invalid>
+description: |
+  The ship fixture
+  A tiny program that ship's own checks package and install.
+homepage: https://example.invalid/ship
+license: MIT
+section: utils
+deb:
+  compression: xz
+contents:
+  - src: dist/bin/ship-fixture
+    dst: /usr/bin/ship-fixture
+    file_info:
+      mode: 0755
+  - src: tests/fixture/linux/ship-fixture.desktop
+    dst: /usr/share/applications/io.github.ship.Fixture.desktop
+    file_info:
+      mode: 0644
