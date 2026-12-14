@@ -45,7 +45,8 @@ with it too ([docs.md](docs.md#readme-for-users)).
   fine if it respects `prefers-reduced-motion` and pauses off screen).
 - **Download card**: tabs for macOS / Windows / Linux, preselected from the visitor's OS
   (and architecture where the browser reveals it, such as Windows on Arm). Every tab
-  follows one pattern, so they read alike:
+  follows one pattern, so they read alike (a command-line tool's card leads with its
+  install command instead; see [by kind of app](#by-kind-of-app)):
   - **One main button** for the recommended file, with a line under its label saying what
     it's for (`Universal · macOS 14+`), then a few secondary buttons for the other files.
   - **Labelled command blocks** with copy buttons for what's specific to that platform
@@ -115,6 +116,10 @@ Short carve-outs from the rules above; most apps fit one, some mix both.
   small features row may follow.
 - **A command-line tool**: a calmer, text-led page, so it doesn't read as a desktop app's.
   Directions to offer suit a terminal tool (terminal-first, docs-style, status-first).
+  - **The download card leads with the install command**, per tab: the shell one-liner
+    (PowerShell on Windows) as the main action, the package manager second (Homebrew on
+    macOS), then the archives as full-size secondary buttons, one per architecture. No
+    file button as the main action, and no small text links.
   - **The graphic is the main command's real output**, in the program's exact format, with
     realistic data (several items in different states), fitted without clipping.
   - **A command reference** lives on the site, generated from the program's own help with

@@ -5,6 +5,9 @@ builds every installer from the project's config; the project keeps only that co
 pictures. The release matrix fields are in [pipeline.md](pipeline.md); each is also a
 composite action for a project's own workflow.
 
+A command-line tool ships none of the installers here: only its archives (below), and
+.deb/.rpm if the owner asks ([intake.md](intake.md#channels-and-trade-offs)).
+
 Settle first: which installers ship (from Phase 1), brand colours and an icon (chosen as
 [site.md](site.md#the-icon) describes), and whether the user wants background pictures at
 all.

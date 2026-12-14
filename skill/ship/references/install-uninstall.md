@@ -3,7 +3,8 @@
 Ask first: does the app already have an `uninstall` command, and does it need one (below)?
 For a GUI app, which of the command-line basics below does it have? Where do its settings,
 state, logs, and caches live on each platform? What does it change outside its own files
-(login items, services, extensions, PATH)? Which install kinds were chosen in Phase 1?
+(login items, services, extensions, PATH)? Does it need per-user setup once installed, and
+does it have a command for it? Which install kinds were chosen in Phase 1?
 
 ## Rules
 
@@ -105,6 +106,7 @@ They must:
   script block and never calls `exit` (it would close the window).
 - Keep options few: for example `--no-open`, and one flag per alternative install kind.
 - **Put the command on PATH** (below).
+- **Finish the setup**: run the program's own setup command, if it has one (below).
 
 ## The command on PATH
 
@@ -142,6 +144,28 @@ configuration block at the top; adjust the per-kind install functions.
 
 Attach them to releases with `release.yml`'s `extra-files`, and list them in
 `expected-files`.
+
+## Setup as part of installing
+
+Installing should be the whole setup wherever the channel allows: once it's done, the
+program works without a second step. When it needs per-user setup (its config, a hook into
+the user's shell or another tool), the program owns that in a command of its own
+(`<tool> install`, discussed with the user like any new command), and every channel that
+can runs it:
+
+- **The install script** runs it as its last step, as the user, with their environment.
+- **A desktop app** can do it on first launch, so every channel gets it.
+- **Homebrew can't do a per-user setup cleanly**, for a formula or a cask: a formula's
+  install steps are sandboxed, with no home folder; a cask's `postflight` blocks are
+  deprecated (warned on, rejected in official taps) and their `postflight_steps`
+  replacements are sandboxed too; `installer script:` runs before the `binary` link exists,
+  in Homebrew's stripped environment (the user's PATH and variables such as a tool's
+  config-folder override are lost); and every upgrade reruns the uninstall directives,
+  then the install. So a command-line tool that needs setup gets a plain formula with one
+  caveat ("run `<tool> install`"), and the install script leads wherever the install is
+  described.
+
+The setup command stays for Homebrew users, for repair, and for builds from source.
 
 ## Testing
 

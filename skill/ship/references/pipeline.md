@@ -379,6 +379,22 @@ it's live, else the repository. The workflow renders the template from the tagge
 so a change made after tagging shows up from the next release; to fix the published cask
 now, edit it in the tap.
 
+**A command-line tool's formula**:
+
+- **macOS only** unless the owner wants Linux too: drop the template's `on_linux` block,
+  and Linux users get the install script.
+- **`desc` is at most 80 characters**, or `brew audit` fails it; plan the one-line summary
+  with that limit.
+- **No setup in the formula.** Homebrew can't run a per-user setup
+  ([install-uninstall.md](install-uninstall.md#setup-as-part-of-installing)), so a tool that
+  needs one gets a plain formula with one caveat:
+
+  ```ruby
+  def caveats
+    "Finish setting up with: <tool> install"
+  end
+  ```
+
 **The tap**: a public repository `owner/homebrew-tap` with at least one commit. Users run
 `brew install --cask owner/tap/app`. **The token**: a fine-grained token limited to the tap,
 Contents: read and write; the user sets it with `gh secret set TAP_TOKEN` at the prompt.

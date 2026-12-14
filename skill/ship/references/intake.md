@@ -16,7 +16,8 @@ Goal: a short plan the user approves. Ask in small batches; offer defaults.
 4. **Signing?** macOS Developer ID + notarization (needs a paid Apple Developer membership);
    Windows code signing (optional, costs money); none.
 5. **Names.** App display name, bundle/app ID (reverse DNS, such as `io.github.owner.app`),
-   package name for Linux (check it isn't taken in the distributions), release file names.
+   package name for Linux (check it isn't taken in the distributions), release file names,
+   and a one-line summary of at most 80 characters (`brew audit` fails a longer `desc`).
 6. **Where settings live**, and whether the app has its own `uninstall` command yet (and
    needs one).
 7. **For a GUI app, its command line**: `--background` if it starts at login, `--version`,
@@ -38,7 +39,7 @@ Goal: a short plan the user approves. Ask in small batches; offer defaults.
 |---|---|---|---|
 | GitHub Releases | Everything | Free | Default. Draft releases from `v*` tags; checksums and provenance attached. |
 | Install scripts (`curl … \| sh`, `irm … \| iex`) | CLIs and GUIs | Free | Attached to each release; `releases/latest/download/install.sh` always points at the newest. Verify checksums. |
-| Homebrew, own tap | macOS (and Linux for formulae) | Free | Cask for GUI apps, formula for CLIs. No approval needed. Needs a fine-grained token scoped to the tap. |
+| Homebrew, own tap | macOS (and Linux for formulae, if the owner wants) | Free | Cask for GUI apps, formula for CLIs. No approval needed. Needs a fine-grained token scoped to the tap. |
 | Scoop bucket, own | Windows CLIs | Free | No approval. ship has no Scoop workflow yet; render a manifest like the Homebrew one. |
 | npm / PyPI / crates.io / etc. | Libraries and CLIs in that language | Free | Only when the language fits. Stable versions only. |
 | Linux packages (.deb, .rpm, .tar.gz) | Linux GUIs and CLIs | Free | Attached to releases. An apt/dnf repository is extra work; skip unless asked. |
@@ -50,16 +51,21 @@ Goal: a short plan the user approves. Ask in small batches; offer defaults.
 Recommend the smallest set that reaches the user's audience. For a desktop GUI a common set
 is: GitHub Releases + install scripts + a Homebrew cask (+ a download site).
 
-**A command-line tool** usually needs only:
+**A command-line tool** installs the way other command-line tools do, in this order:
 
-- Prebuilt binaries per OS and architecture on GitHub Releases (ship's `archive`), with
-  `SHA256SUMS`.
-- Install scripts (`curl … | sh`, `irm … | iex`) that put the command on PATH.
-- A Homebrew **formula** (not a cask), in the same tap as any casks.
-- Optionally, the language's own package manager (crates.io, npm, PyPI, `go install`), only
-  if the audience lives there; never required.
+1. **A one-line install script** (`curl … | sh`, `irm … | iex`) that puts the command on
+   PATH and finishes any setup ([install-uninstall.md](install-uninstall.md#setup-as-part-of-installing)).
+   It leads everywhere the install is described.
+2. **A package manager**: a Homebrew **formula** (not a cask), in the same tap as any casks,
+   for macOS only unless the owner wants Linux too (Linux users get the install script);
+   the language's own registry (crates.io, npm, PyPI, `go install`) only if the audience
+   lives there.
+3. **Release archives** per OS and architecture on GitHub Releases (ship's `archive`), with
+   `SHA256SUMS`, for people installing by hand.
+4. **Building from source** for any other system.
 
-.deb/.rpm packages, installers, and a download page are usually unnecessary for a CLI.
+No .pkg, .dmg, MSI, or setup program for a CLI; .deb/.rpm only if the owner asks. A
+download page is usually unnecessary.
 Files fetched with curl, Homebrew, or `irm` don't get the quarantine flag or
 Mark-of-the-Web, so Gatekeeper and SmartScreen mostly matter for browser downloads. When
 it isn't installed through a package manager, an optional `<tool> update` that reruns the
