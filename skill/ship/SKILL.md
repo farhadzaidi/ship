@@ -90,8 +90,9 @@ project; skip the rest of an optional phase as soon as the user says no.
 4. **Release pipeline** ([references/pipeline.md](references/pipeline.md)): the project's
    version files, CI, and a short caller of ship's `release.yml`: the build matrix with each
    platform's build command and packaging fields, the expected files, a dry run, then the
-   first release from the Actions tab, with release notes written for users on the draft
-   before it's published. `publish-homebrew.yml` for a tap.
+   first release, with release notes written for users on the draft. The real run and
+   publishing wait for the user's go, then the agent does them. `publish-homebrew.yml` for
+   a tap.
 5. **Signing and secrets** ([references/signing.md](references/signing.md)): Developer ID
    certificates and an App Store Connect key for macOS, put into GitHub secrets without
    ever printing them (straight from the user's password manager, if they keep one);

@@ -41,7 +41,8 @@ You start a release by hand from your repository's Actions tab. You pick a versi
    drafts a GitHub release. The draft carries the files, a `SHA256SUMS` file, and build
    provenance.
 
-You read the draft and publish it. Publishing can then update your Homebrew tap.
+You read the draft and publish it, or tell the agent to. Publishing can then update your
+Homebrew tap.
 
 A **dry run** builds and packages everything with the next version, and changes nothing
 in your repository. The packages are left on the run for you to download and try. Always do a dry
@@ -115,7 +116,7 @@ on:
 jobs:
   release:
     # A full commit SHA of ship, with its release tag as a comment (see Versions).
-    uses: farhadzaidi/ship/.github/workflows/release.yml@<commit SHA> # v1.0.0
+    uses: farhadzaidi/ship/.github/workflows/release.yml@<commit SHA> # v1.1.0
     permissions: { contents: write, id-token: write, attestations: write }
     # Only the secrets release.yml declares, and only those you use.
     secrets:

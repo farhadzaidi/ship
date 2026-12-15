@@ -73,8 +73,8 @@ Checklist (adapt to the chosen channels):
 - [ ] The version files agree (the release workflow checks, and bumps them itself).
 - [ ] Dry run on the release commit succeeded; artifacts tested.
 - [ ] Signing secrets present (`gh secret list`); certificates and `TAP_TOKEN` not expired.
-- [ ] The user runs the release workflow with dry run unticked (with their OK); it commits
-      "Release X.Y.Z", tags `vX.Y.Z`, and drafts the release only if every build passes.
+- [ ] The release workflow runs with dry run unticked once the user says go
+      ([pipeline.md](pipeline.md#releasing)); it commits "Release X.Y.Z", tags `vX.Y.Z`, and drafts the release only if every build passes.
 - [ ] Release workflow green; the draft holds every expected file plus `SHA256SUMS`;
       macOS summary says signed and notarized.
 - [ ] Hand-off checklist done on the draft's files.
@@ -84,7 +84,8 @@ Checklist (adapt to the chosen channels):
 - [ ] The repository's About box has its description, website, and topics.
 - [ ] Every package carries `THIRD-PARTY-NOTICES.md`, and CI fails when it's out of date.
 - [ ] Every channel names the same developer and homepage ([installers.md](installers.md#who-makes-it-and-where-it-lives-the-same-on-every-channel)), the download page when one is planned, not the repository; the AppStream file validates.
-- [ ] The user publishes the release.
+- [ ] The release is published once the user says go: by the agent, unless the user publishes
+      it themselves ([pipeline.md](pipeline.md#releasing)).
 - [ ] Homebrew workflow green; tap updated (stable versions only).
 - [ ] Download page serves the new files.
 - [ ] Announce, if the user wants.

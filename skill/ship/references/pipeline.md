@@ -440,14 +440,27 @@ token, which is why callers grant `id-token: write`; `ship-repository` and `ship
 override it (a workflow run for a pull request from a fork gets no OIDC token, so it must
 set both).
 
-## Releasing (for the user to run)
+## Releasing
 
-1. Actions → Release → Run workflow: pick the bump (or type a version), leave **dry run**
-   ticked, run, and check the artifacts.
+The agent runs these steps with `gh`, or the user runs them from the Actions tab (Release →
+Run workflow).
+
+1. Run the release with **dry run** ticked, picking the bump or typing a version
+   (`gh workflow run release.yml -f version=X.Y.Z -f dry-run=true`), and check the artifacts.
 2. Run it again with dry run unticked. It commits "Release X.Y.Z", tags it, and drafts the
    release.
-3. The agent writes the release notes and sets them on the draft (below); the user reads
-   them there and publishes. Publishing triggers Homebrew.
+3. The agent writes the release notes and sets them on the draft (below), then publishes.
+   Publishing triggers Homebrew.
+
+Two steps wait for the user: the real run (step 2) and publishing (step 3). At each, stop and
+ask; for publishing, give the draft's link so they can read the notes there. When the user
+says go, do the step yourself (`gh release edit vX.Y.Z --draft=false --latest` to publish)
+rather than telling them to; they can still publish from the draft's page if they'd rather.
+If the user said up front to release without a review, publish once the notes are on.
+
+A macOS job that GitHub cancels while it waits for a runner (after about 15 minutes in the
+queue, with no steps run) is a shortage of runners, not a failure of the build: run
+`gh run rerun <run> --failed`, which keeps the builds that passed.
 
 **Re-releasing a version** (`replace`), only while nobody uses it yet, such as fixing
 metadata just after a first release: run the release with the same version and `replace`
